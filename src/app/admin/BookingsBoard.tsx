@@ -3,7 +3,8 @@
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 
 import { addDays, formatDate } from "@/lib/bookings/dates";
-import { formatPhone, type Booking, type BookingStatus } from "@/lib/bookings/rules";
+import { formatPhone, type BookingStatus } from "@/lib/bookings/rules";
+import type { AdminBooking } from "@/lib/privacy";
 import { formatTime } from "@/lib/site";
 
 import { updateBookingStatus } from "./actions";
@@ -17,7 +18,7 @@ const tabs: { id: Tab; label: string }[] = [
   { id: "all", label: "All" },
 ];
 
-export function BookingsBoard({ bookings, today }: { bookings: Booking[]; today: string }) {
+export function BookingsBoard({ bookings, today }: { bookings: AdminBooking[]; today: string }) {
   const [list, setOptimistic] = useOptimistic(
     bookings,
     (state, change: { id: string; status: BookingStatus }) =>
@@ -28,7 +29,7 @@ export function BookingsBoard({ bookings, today }: { bookings: Booking[]; today:
   const [failed, setFailed] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
-  const update = (booking: Booking, status: BookingStatus) => {
+  const update = (booking: AdminBooking, status: BookingStatus) => {
     setFailed(null);
     startTransition(async () => {
       setOptimistic({ id: booking.id, status });
@@ -76,7 +77,7 @@ export function BookingsBoard({ bookings, today }: { bookings: Booking[]; today:
         return byDate || a.time.localeCompare(b.time);
       });
 
-    const byDate = new Map<string, Booking[]>();
+    const byDate = new Map<string, AdminBooking[]>();
     for (const b of shown) byDate.set(b.date, [...(byDate.get(b.date) ?? []), b]);
     return [...byDate.entries()];
   }, [list, tab, query, today]);
@@ -223,9 +224,9 @@ function BookingRow({
   past,
   onChange,
 }: {
-  booking: Booking;
+  booking: AdminBooking;
   past: boolean;
-  onChange: (b: Booking, status: BookingStatus) => void;
+  onChange: (b: AdminBooking, status: BookingStatus) => void;
 }) {
   return (
     <li
@@ -258,15 +259,29 @@ function BookingRow({
           )}
         </div>
         <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-          <a href={`tel:${b.phone}`} className="hover:text-ink hover:underline">
-            {formatPhone(b.phone)}
-          </a>
-          <a href={`mailto:${b.email}`} className="truncate hover:text-ink hover:underline">
-            {b.email}
-          </a>
+          {b.masked ? (
+            <>
+              <span title="Partly hidden in the demo">{b.phone}</span>
+              <span title="Partly hidden in the demo" className="truncate">{b.email}</span>
+            </>
+          ) : (
+            <>
+              <a href={`tel:${b.phone}`} className="hover:text-ink hover:underline">
+                {formatPhone(b.phone)}
+              </a>
+              <a href={`mailto:${b.email}`} className="truncate hover:text-ink hover:underline">
+                {b.email}
+              </a>
+            </>
+          )}
           <span className="font-mono text-xs leading-5">{b.ref}</span>
         </p>
-        {b.notes && <p className="mt-2 rounded-lg bg-cream px-3 py-2 text-sm">“{b.notes}”</p>}
+        {b.notes &&
+          (b.masked ? (
+            <p className="mt-2 text-sm italic text-muted">Note hidden in the demo</p>
+          ) : (
+            <p className="mt-2 rounded-lg bg-cream px-3 py-2 text-sm">“{b.notes}”</p>
+          ))}
       </div>
 
       {!past && (

@@ -11,7 +11,7 @@ export function Logo({ className = "" }: { className?: string }) {
     >
       <svg
         viewBox="0 0 32 32"
-        className="h-8 w-8 shrink-0 text-saffron transition-transform duration-500 group-hover:rotate-45"
+        className="h-8 w-8 shrink-0 text-saffron transition-transform duration-500 group-hover:rotate-45 motion-reduce:transition-none motion-reduce:group-hover:rotate-0"
         aria-hidden="true"
       >
         {/* Stylised saffron flower */}

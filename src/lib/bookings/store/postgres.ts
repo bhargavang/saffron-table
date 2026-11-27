@@ -100,8 +100,10 @@ export function createPostgresStore(url: string): BookingStore {
     // put a pooler (Neon/Supabase pooled URL) in front for real traffic.
     max: Number(process.env.DATABASE_POOL_MAX ?? 5),
     idle_timeout: 20,
-    // Fail fast when the database is down so pages can show a fallback.
+    // Fail fast when the database is down or stuck, so the booking form can
+    // fall back to phone and WhatsApp instead of hanging.
     connect_timeout: 8,
+    query_timeout: 10,
     // Transaction-mode poolers (PgBouncer, Supavisor) don't keep prepared
     // statements between transactions.
     prepare: false,

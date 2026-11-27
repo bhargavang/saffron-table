@@ -6,7 +6,13 @@ import { refresh } from "next/cache";
 import { after } from "next/server";
 
 import { adminConfigured, checkPassword, requireAdmin } from "@/lib/admin-auth";
-import { ADMIN_COOKIE, createSessionToken, SESSION_SECONDS } from "@/lib/admin-session";
+import {
+  ADMIN_COOKIE,
+  createSessionToken,
+  demoPasswordInUse,
+  SESSION_SECONDS,
+  sessionSecret,
+} from "@/lib/admin-session";
 import { setBookingStatus, withinLimit } from "@/lib/bookings/service";
 import type { BookingStatus } from "@/lib/bookings/rules";
 import { sendEmail } from "@/lib/email/send";
@@ -31,8 +37,20 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   }
   if (!allowed) return { error: "Too many attempts. Please wait 15 minutes and try again." };
 
-  const password = String(formData.get("password") ?? "");
-  if (!(await checkPassword(password))) {
+  // With a real password in production, sessions must be signed with their
+  // own secret. Refuse rather than fall back to something guessable.
+  if (!sessionSecret()) {
+    console.error(
+      "[admin] ADMIN_SESSION_SECRET is not set. Sign-in is disabled until it is. " +
+        "Create one with: openssl rand -base64 32 (or npm run hash-password) and add it to the environment.",
+    );
+    return { error: "Sign-in isn't fully set up yet. The site owner needs to add ADMIN_SESSION_SECRET." };
+  }
+
+  const raw = formData.get("password");
+  const password = typeof raw === "string" ? raw : "";
+  // A cap keeps the password check cheap; real passwords are far shorter.
+  if (password.length === 0 || password.length > 256 || !(await checkPassword(password))) {
     return { error: "That password isn't right." };
   }
 
@@ -52,16 +70,20 @@ export async function logout(): Promise<void> {
 }
 
 const statuses: BookingStatus[] = ["pending", "confirmed", "declined"];
+const BOOKING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function updateBookingStatus(id: string, status: BookingStatus): Promise<{ ok: boolean }> {
   await requireAdmin();
-  if (!statuses.includes(status) || typeof id !== "string") return { ok: false };
+  // Server Actions can be called with any arguments, so check them here.
+  if (typeof id !== "string" || !BOOKING_ID.test(id) || !statuses.includes(status)) return { ok: false };
 
   const booking = await setBookingStatus(id, status);
   if (!booking) return { ok: false };
 
-  // Let the guest know. Sample bookings use example.com addresses, so skip them.
-  if (!booking.isDemo && (status === "confirmed" || status === "declined")) {
+  // Let the guest know. Skip sample bookings (example.com addresses) and the
+  // public demo, where anyone signed in could otherwise email guests.
+  const emailGuest = !booking.isDemo && demoPasswordInUse() === null;
+  if (emailGuest && (status === "confirmed" || status === "declined")) {
     after(async () => {
       try {
         await sendEmail(status === "confirmed" ? guestConfirmed(booking) : guestDeclined(booking));

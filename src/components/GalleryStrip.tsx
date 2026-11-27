@@ -32,7 +32,7 @@ export function GalleryStrip() {
           {tiles.map(({ key, className, sizes }) => {
             const photo = photos[key];
             return (
-              <div key={key} className={`relative overflow-hidden rounded-2xl ${className}`}>
+              <div key={key} className={`relative overflow-hidden rounded-2xl bg-white/5 ${className}`}>
                 <Image src={photo.src} alt={photo.alt} fill sizes={sizes} className="object-cover" />
               </div>
             );

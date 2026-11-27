@@ -32,7 +32,7 @@ export function SignatureDishes() {
                       alt={photo.alt}
                       fill
                       sizes="(min-width: 1024px) 270px, (min-width: 640px) 45vw, 92vw"
-                      className="object-cover transition-transform duration-700 group-hover:scale-105"
+                      className="object-cover transition-transform duration-700 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                     />
                   )}
                   <span className="absolute left-3 top-3 rounded-full bg-cream/95 px-3 py-1 text-sm font-semibold text-ink shadow">

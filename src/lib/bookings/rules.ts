@@ -139,7 +139,7 @@ export function checkField(field: BookingField, form: BookingForm, now: Date = n
       return null;
     }
     case "email": {
-      if (!value) return "We'll send your confirmation here.";
+      if (!value) return "Please add your email so we can confirm your table.";
       if (value.length > 120 || !EMAIL.test(value)) return "That email address doesn't look right.";
       return null;
     }

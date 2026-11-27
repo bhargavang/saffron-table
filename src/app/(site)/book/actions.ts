@@ -2,6 +2,7 @@
 
 import { after } from "next/server";
 
+import { demoPasswordInUse } from "@/lib/admin-session";
 import { createBooking, ownerEmail } from "@/lib/bookings/service";
 import { readForm, validateBooking, type FieldErrors } from "@/lib/bookings/rules";
 import { sendEmail } from "@/lib/email/send";
@@ -15,6 +16,8 @@ export type BookingState =
   | {
       status: "success";
       booking: { ref: string; name: string; email: string; date: string; time: string; guests: number };
+      /** False on the public demo, which doesn't email guests. */
+      guestEmailed: boolean;
     };
 
 export async function requestBooking(_prev: BookingState, formData: FormData): Promise<BookingState> {
@@ -57,11 +60,15 @@ export async function requestBooking(_prev: BookingState, formData: FormData): P
 
   const { booking } = created;
 
+  // On the public demo anyone can type any address, so guests aren't emailed
+  // there (it would let strangers use the site to send mail). The owner still is.
+  const emailGuest = demoPasswordInUse() === null;
+
   // Send emails after the response, so the guest isn't kept waiting and an
   // email outage never loses a booking.
   after(async () => {
     const results = await Promise.allSettled([
-      sendEmail(guestRequestReceived(booking)),
+      ...(emailGuest ? [sendEmail(guestRequestReceived(booking))] : []),
       sendEmail(ownerNewBooking(booking, ownerEmail())),
     ]);
     for (const r of results) {
@@ -79,5 +86,6 @@ export async function requestBooking(_prev: BookingState, formData: FormData): P
       time: booking.time,
       guests: booking.guests,
     },
+    guestEmailed: emailGuest,
   };
 }

@@ -1,4 +1,5 @@
-// Prints an ADMIN_PASSWORD_HASH value for the given password.
+// Prints an ADMIN_PASSWORD_HASH value for the given password, and a fresh
+// ADMIN_SESSION_SECRET to go with it.
 // Usage: npm run hash-password -- "your-password"
 import { randomBytes, scryptSync } from "node:crypto";
 
@@ -11,3 +12,4 @@ if (!password || password.length < 10) {
 const salt = randomBytes(16);
 const key = scryptSync(password, salt, 32);
 console.log(`ADMIN_PASSWORD_HASH=scrypt:${salt.toString("base64url")}:${key.toString("base64url")}`);
+console.log(`ADMIN_SESSION_SECRET=${randomBytes(32).toString("base64url")}`);

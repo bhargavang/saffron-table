@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { isIsoDate } from "@/lib/bookings/dates";
+import { addDays, isIsoDate, zonedNow } from "@/lib/bookings/dates";
 import { getAvailability } from "@/lib/bookings/service";
 import { site } from "@/lib/site";
 
@@ -18,6 +18,13 @@ export async function GET(request: NextRequest) {
 
   if (!isIsoDate(date)) {
     return Response.json({ error: "Use ?date=YYYY-MM-DD" }, { status: 400 });
+  }
+  const today = zonedNow().date;
+  if (date < today || date > addDays(today, site.booking.daysAhead)) {
+    return Response.json(
+      { error: `Bookings open from today up to ${site.booking.daysAhead} days ahead` },
+      { status: 400 },
+    );
   }
 
   try {

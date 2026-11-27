@@ -1,4 +1,5 @@
 import { OpeningHours } from "@/components/OpeningHours";
+import { demoPasswordInUse } from "@/lib/admin-session";
 import { pageMetadata } from "@/lib/seo";
 import { site, whatsappLink } from "@/lib/site";
 
@@ -29,7 +30,7 @@ export default function BookPage() {
 
       <section className="mx-auto grid max-w-6xl gap-12 px-4 py-12 sm:px-6 md:py-16 lg:grid-cols-[1fr_20rem] lg:gap-16">
         <div className="min-w-0">
-          <BookingForm />
+          <BookingForm demoMode={demoPasswordInUse() !== null} />
         </div>
 
         <aside className="space-y-8 lg:sticky lg:top-24 lg:self-start">

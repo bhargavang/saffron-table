@@ -78,7 +78,7 @@ export function Hero() {
 
         <div className="relative mx-auto w-full max-w-[420px] pb-6">
           {/* Arched frame, a nod to the jharokha windows of old Indian houses */}
-          <div className="relative aspect-[4/5] overflow-hidden rounded-t-[999px] rounded-b-3xl border border-white/10 shadow-[0_30px_60px_rgba(0,0,0,0.45)]">
+          <div className="relative aspect-[4/5] overflow-hidden rounded-t-[999px] rounded-b-3xl border border-white/10 bg-cocoa-light shadow-[0_30px_60px_rgba(0,0,0,0.45)]">
             <Image
               src={photos.thali.src}
               alt={photos.thali.alt}

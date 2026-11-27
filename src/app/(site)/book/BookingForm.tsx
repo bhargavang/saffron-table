@@ -46,7 +46,11 @@ function useZonedNow(): ZonedNow | null {
 
 type Availability = { key: string; slots: Record<string, SlotState> };
 
-export function BookingForm() {
+/**
+ * `demoMode` is on while the public demo admin password is in use (anyone can
+ * read bookings then), so guests are asked not to use real details.
+ */
+export function BookingForm({ demoMode }: { demoMode: boolean }) {
   const [state, formAction, pending] = useActionState<BookingState, FormData>(requestBooking, { status: "idle" });
   const [values, setValues] = useState<FormValues>(emptyForm);
   // A field's own check: a message, null when it passed, or absent when not checked yet.
@@ -122,7 +126,9 @@ export function BookingForm() {
 
   const slotStates = availability && availability.key === availabilityKey ? availability.slots : null;
 
-  if (state.status === "success") return <Confirmation booking={state.booking} />;
+  if (state.status === "success") {
+    return <Confirmation booking={state.booking} guestEmailed={state.guestEmailed} />;
+  }
 
   const quickDates = now ? Array.from({ length: QUICK_DAYS }, (_, i) => addDays(now.date, i)) : [];
   const slots = isIsoDate(values.date) ? slotsFor(values.date) : [];
@@ -400,10 +406,9 @@ export function BookingForm() {
       </fieldset>
 
       <div className="border-t border-sand pt-6">
-        {site.demo.show && (
+        {demoMode && (
           <p className="mb-4 rounded-xl bg-saffron/15 px-4 py-3 text-sm text-ink/80">
-            <strong>This is a demo site.</strong> Please use made-up details: bookings here are visible
-            to anyone with the demo admin login.
+            This is a demo site, so please don&apos;t enter real personal details.
           </p>
         )}
         <button
@@ -413,7 +418,7 @@ export function BookingForm() {
         >
           {pending ? (
             <>
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-cream/30 border-t-cream" aria-hidden="true" />
+              <span className="h-4 w-4 animate-spin rounded-full motion-reduce:animate-none border-2 border-cream/30 border-t-cream" aria-hidden="true" />
               Sending request…
             </>
           ) : (
@@ -421,7 +426,9 @@ export function BookingForm() {
           )}
         </button>
         <p className="mt-3 text-sm text-muted">
-          We&apos;ll email you once your table is confirmed, usually within the hour.
+          {demoMode
+            ? "On a real restaurant's site, guests get an email once their table is confirmed."
+            : "We'll email you once your table is confirmed, usually within the hour."}
         </p>
       </div>
     </form>
@@ -503,8 +510,10 @@ function StepButton({ label, onClick, disabled, path }: { label: string; onClick
 
 function Confirmation({
   booking,
+  guestEmailed,
 }: {
   booking: { ref: string; name: string; email: string; date: string; time: string; guests: number };
+  guestEmailed: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -522,10 +531,18 @@ function Confirmation({
       <h2 className="mt-5 font-display text-3xl font-semibold tracking-tight">
         Request sent, {booking.name.split(" ")[0]}!
       </h2>
-      <p className="mt-3 text-lg leading-relaxed text-muted">
-        We&apos;ve emailed a copy to <strong className="text-ink">{booking.email}</strong>. We&apos;ll confirm your
-        table by email shortly.
-      </p>
+      {guestEmailed ? (
+        <p className="mt-3 text-lg leading-relaxed text-muted">
+          We&apos;ve emailed a copy to <strong className="text-ink">{booking.email}</strong>. We&apos;ll confirm your
+          table by email shortly.
+        </p>
+      ) : (
+        <p className="mt-3 text-lg leading-relaxed text-muted">
+          On a real restaurant&apos;s site, a copy would go to{" "}
+          <strong className="text-ink">{booking.email}</strong> now and another once the table is confirmed.
+          This demo doesn&apos;t send emails to guests.
+        </p>
+      )}
 
       <dl className="mt-7 grid grid-cols-2 gap-5 rounded-2xl bg-cream p-5 sm:grid-cols-4">
         <Detail label="Date" value={formatDate(booking.date)} />

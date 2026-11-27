@@ -8,7 +8,7 @@ export function KitchenStory() {
     <section className="bg-cream">
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 sm:px-6 md:grid-cols-2 md:py-24">
         <div className="relative">
-          <div className="relative aspect-[4/5] overflow-hidden rounded-3xl md:mr-10">
+          <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-sand md:mr-10">
             <Image
               src={photos.chefFlame.src}
               alt={photos.chefFlame.alt}
@@ -18,7 +18,7 @@ export function KitchenStory() {
             />
           </div>
           <div className="absolute -bottom-6 right-4 hidden w-44 overflow-hidden rounded-2xl border-4 border-cream shadow-xl sm:block md:-right-2 md:w-52">
-            <div className="relative aspect-square">
+            <div className="relative aspect-square bg-sand">
               <Image
                 src={photos.naan.src}
                 alt={photos.naan.alt}

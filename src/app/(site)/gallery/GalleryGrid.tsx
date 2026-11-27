@@ -58,7 +58,7 @@ export function GalleryGrid({ items }: { items: Item[] }) {
                   alt={item.alt}
                   fill
                   sizes="(min-width: 1024px) 370px, 46vw"
-                  className="object-cover transition-transform duration-700 group-hover:scale-105"
+                  className="object-cover transition-transform duration-700 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                 />
               </span>
               <span className="mt-2 block text-sm text-muted">{item.caption}</span>

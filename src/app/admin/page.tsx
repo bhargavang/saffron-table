@@ -2,9 +2,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireAdmin } from "@/lib/admin-auth";
+import { demoPasswordInUse } from "@/lib/admin-session";
 import { zonedNow } from "@/lib/bookings/dates";
 import type { Booking } from "@/lib/bookings/rules";
 import { listBookings } from "@/lib/bookings/service";
+import { forDemoViewer, forOwner } from "@/lib/privacy";
 import { site } from "@/lib/site";
 
 import { logout } from "./actions";
@@ -71,12 +73,28 @@ async function Dashboard() {
     );
   }
 
-  return <BookingsBoard bookings={bookings} today={zonedNow().date} />;
+  // With the public demo password anyone can be here, so real guests'
+  // details are trimmed before they leave the server.
+  const demoMode = demoPasswordInUse() !== null;
+  const shown = bookings.map(demoMode ? forDemoViewer : forOwner);
+
+  return (
+    <>
+      {demoMode && (
+        <p className="mb-6 rounded-2xl border border-saffron/50 bg-saffron/10 px-4 py-3 text-sm">
+          <strong>Demo mode.</strong> Anyone can sign in here, so bookings made by visitors
+          show only part of their name, phone and email, and no emails go to guests.
+          Sample bookings are shown in full.
+        </p>
+      )}
+      <BookingsBoard bookings={shown} today={zonedNow().date} />
+    </>
+  );
 }
 
 function BoardSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading bookings" className="animate-pulse space-y-6">
+    <div aria-busy="true" aria-label="Loading bookings" className="animate-pulse space-y-6 motion-reduce:animate-none">
       <div className="h-9 w-48 rounded-lg bg-sand" />
       <div className="grid gap-4 sm:grid-cols-3">
         {[0, 1, 2].map((i) => (
