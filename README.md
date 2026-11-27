@@ -79,13 +79,13 @@ All the restaurant's details (name, hours, address, phone, booking rules) live i
 - **No double bookings.** Each time slot has a seat limit. With Postgres, the capacity check and the insert happen in one transaction under a lock for that slot, so two guests can't both get the last table, however many server instances are running.
 - **Scales out.** Admin sessions are signed cookies rather than server memory, and rate limits are stored in the database, so you can run as many instances as the traffic needs.
 - **Database down?** The pages still load. The booking form tells guests to call or WhatsApp instead, and the admin page explains what's wrong instead of crashing.
-- **Security.** Every rule is enforced on the server (the browser checks are only there to help). Sign-in and booking requests are rate limited per visitor, with IP addresses hashed before they're stored. The booking form has a hidden field that catches bots. Responses carry a Content-Security-Policy, HSTS, `X-Frame-Options` and other security headers, and `/admin` is kept out of search results. In production the admin password can be stored as an scrypt hash.
+- **Security.** Every rule is enforced on the server (the browser checks are only there to help). Sign-in and booking requests are rate limited per visitor, with IP addresses hashed before they're stored. The booking form has a hidden field that catches bots. Responses carry a Content-Security-Policy, HSTS, `X-Frame-Options` and other security headers, and `/admin` is kept out of search results. In production the admin password can be stored as an scrypt hash, and sessions are signed with their own secret, never the password.
 
 For a real restaurant, pair it with a managed Postgres (Neon or Supabase) with backups turned on, and verify a sending domain in Resend.
 
 ## Run it locally
 
-You need Node.js 20 or newer.
+You need Node.js 20.9 or newer.
 
 ```bash
 git clone https://github.com/bhargavang/saffron-table.git
@@ -107,6 +107,14 @@ Go to http://localhost:3000/admin and sign in with:
 
 It's set in `.env.example`, and the live demo uses the same one. While the demo banner is on (`demo.show` in `src/lib/site.ts`) and no `ADMIN_PASSWORD` or `ADMIN_PASSWORD_HASH` is set, the site falls back to this public demo password and shows it on the sign-in page. Setting a real password, or turning the demo off, switches that off.
 
+Because anyone can sign in to the demo, it protects visitors who book there anyway:
+
+- Bookings made by visitors show only a first name and initial, a partly hidden phone number and email, and no notes. The full details never leave the server. Sample bookings are shown in full.
+- No emails go to guests: not when they book, and not when a booking is accepted or declined. The owner notification still goes out.
+- The booking form asks people not to enter real details.
+
+None of this applies once a real password is set.
+
 ## Configuration
 
 All settings are environment variables. `.env.example` lists them with notes.
@@ -115,7 +123,7 @@ All settings are environment variables. `.env.example` lists them with notes.
 | --- | --- |
 | `ADMIN_PASSWORD` | Admin password, fine for local use |
 | `ADMIN_PASSWORD_HASH` | Use instead of `ADMIN_PASSWORD` in production. Create it with `npm run hash-password -- "your-password"` |
-| `ADMIN_SESSION_SECRET` | Optional key for signing admin sessions |
+| `ADMIN_SESSION_SECRET` | Key that signs admin sessions. Required in production once a real password is set (create one with `openssl rand -base64 32`). The demo and local development use a random key made at build time. |
 | `ADMIN_LOGIN_HINT` | Optional text under the sign-in form |
 | `DATABASE_URL` | Postgres connection string. Leave empty to use the local JSON file. Tables are created on first use. |
 | `RESEND_API_KEY` | Sends real emails through Resend. Leave empty to print them instead. |
@@ -127,14 +135,14 @@ All settings are environment variables. `.env.example` lists them with notes.
 
 1. Import the repo into Vercel.
 2. Create a Postgres database on Neon or Supabase and set `DATABASE_URL` to its pooled connection string.
-3. Set `ADMIN_PASSWORD_HASH` (and `demo.show` to `false`), `OWNER_EMAIL` and, for real emails, `RESEND_API_KEY` and `EMAIL_FROM`.
+3. Set `ADMIN_PASSWORD_HASH` and `ADMIN_SESSION_SECRET` (`npm run hash-password -- "your-password"` prints both), set `demo.show` to `false`, and add `OWNER_EMAIL` and, for real emails, `RESEND_API_KEY` and `EMAIL_FROM`.
 4. Deploy.
 
 Without `DATABASE_URL`, Vercel can only keep bookings in temporary storage that gets wiped, which is fine for a quick look but not for real use.
 
 ## Reusing it for a real restaurant
 
-1. Change the details in `src/lib/site.ts` and set `demo.show` to `false`. That removes the demo banner and the public demo login, so set `ADMIN_PASSWORD_HASH` before going live.
+1. Change the details in `src/lib/site.ts` and set `demo.show` to `false`. That removes the demo banner and the public demo login, so set `ADMIN_PASSWORD_HASH` and `ADMIN_SESSION_SECRET` before going live.
 2. Replace the menu in `src/lib/menu.ts`.
 3. Swap the photos in `src/lib/photos.ts` for the restaurant's own (files in `public/` work too).
 4. Adjust the booking rules in `site.booking`: seats per slot, the largest group that can book online, how far ahead people can book.
@@ -161,23 +169,27 @@ src/
 
 ## How I tested it
 
-- `npm run build`, TypeScript and ESLint all pass.
+- `npm test` (Vitest: masking, demo mode and the session key rules), `npm run build`, TypeScript and ESLint all pass.
 - I went through the booking flow and the admin page in Chrome at phone and desktop sizes, locally and on the live Vercel deployment.
 - I ran the Postgres storage against [PGlite](https://pglite.dev) (Postgres compiled to WebAssembly) on my machine: tables were created on the first request, sample data was added, bookings and status changes were saved, and a booking that would have overfilled a slot was turned away. With the database stopped, the pages kept loading and the booking form showed the phone and WhatsApp fallback.
 - Not tested yet: a hosted Neon or Supabase database, and sending real email through Resend.
 
 ### Lighthouse
 
-Lighthouse 13.6 with its mobile settings (simulated slow 4G on a mid-range phone), run on my Mac against a production build (`npm run build && npm start`) on 11 November 2026:
+Lighthouse 13.6 with its mobile settings (simulated slow 4G on a mid-range phone), run on my Mac against a production build (`npm run build && npm start`) on 27 November 2026:
 
 | Page | Performance | Accessibility | Best practices | SEO |
 | --- | :---: | :---: | :---: | :---: |
-| Home | 98 | 100 | 100 | 100 |
-| Menu | 90 | 100 | 100 | 100 |
-| Book a table | 99 | 100 | 100 | 100 |
-| Gallery | 93 | 100 | 100 | 100 |
+| Home | 100 | 100 | 100 | 100 |
+| Menu | 100 | 100 | 100 | 100 |
+| Book a table | 100 | 100 | 100 | 100 |
+| Gallery | 92 | 100 | 100 | 100 |
 
 Scores move a few points between runs, and a hosted deployment will score a bit differently.
+
+## Project docs
+
+More detail lives in [`docs/`](docs): [product](docs/prd.md), [design](docs/design.md), [architecture](docs/architecture.md), [database](docs/database.md), [API](docs/api.md), [setup and deploy](docs/setup.md), [features](docs/features.md), [plan](docs/plan.md), [security](docs/security.md), [integrations and failure modes](docs/integrations.md), [testing](docs/testing.md), [debugging](docs/debugging.md), [notes for AI coding agents](docs/agents.md) and [MCP](docs/mcp.md).
 
 ## Photo credits
 
