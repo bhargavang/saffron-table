@@ -34,7 +34,7 @@ PGlite runs one query at a time, so it proves the SQL and logic, not lock behavi
 
 ## The AI host against a fake Claude
 
-`scripts/fake-claude.mjs` stands in for the Claude API. It plays a scripted host and rejects any request the real API would (wrong model, missing beta header, no cache marker, forced tool choice, earlier replies sent back without their thinking blocks). On 29 Nov 2026 a production build ran against it:
+`scripts/fake-claude.mjs` stands in for the Claude API. It plays a scripted host and rejects any request the real API would (wrong model, a fallback parameter Claude Haiku 5.5 doesn't support, effort other than low, no cache marker, forced tool choice, earlier replies sent back without their thinking blocks). On 29 Nov 2026 a production build ran against it:
 
 - Booked by chat at 1440px and 375px: asked for a table, tapped a time, gave details, sent the request; it was saved with a reference and the confirmation shown.
 - Claude overloaded: the chat said the host was busy, with "Try again" and "Use the form"; the form opened with the date and guests already filled in.

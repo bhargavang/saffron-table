@@ -33,8 +33,10 @@ const tools = (...uses) => ({
 /** What the real API would refuse. */
 function problems(body, headers) {
   const found = [];
-  if (body.model !== "claude-opus-5-5") found.push(`unexpected model ${body.model}`);
-  if (!String(headers["anthropic-beta"] ?? "").includes("server-side-fallback-2026-07-01")) found.push("missing fallback beta");
+  if (body.model !== "claude-haiku-5-5") found.push(`unexpected model ${body.model}`);
+  // Claude Haiku 5.5 has no server-side refusal fallback.
+  if ("fallbacks" in body || String(headers["anthropic-beta"] ?? "").includes("server-side-fallback")) found.push("fallbacks are not supported on Claude Haiku 5.5");
+  if (body.output_config?.effort !== "low") found.push("expected effort low");
   if (!body.system?.[0]?.cache_control) found.push("no cache marker on the system prompt");
   if (body.messages?.[0]?.role !== "user") found.push("first message must be from the user");
   for (const key of ["temperature", "top_p", "top_k"]) if (key in body) found.push(`${key} is not allowed`);

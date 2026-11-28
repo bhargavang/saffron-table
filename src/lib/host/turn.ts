@@ -9,8 +9,12 @@ import { systemPrompt, todayNote } from "./prompt";
 import { emptyDraft, hostChat, type HostMessage, type TimeOffer } from "./shared";
 import { hostTools, runTool, type ToolState } from "./tools";
 
-/** The model. Thinking stays on at low effort: plenty for short chat replies. */
-export const HOST_MODEL = "claude-opus-5-5";
+/**
+ * Claude Haiku 5.5: fast and cheap, and plenty for short chat replies. Thinking
+ * stays on (the default) at low effort. This model has no server-side refusal
+ * fallback, so a decline is answered politely below.
+ */
+export const HOST_MODEL = "claude-haiku-5-5";
 
 /** Model calls allowed for one guest message (each tool round trip is one). */
 const MAX_STEPS = 4;
@@ -76,14 +80,11 @@ export async function runHostTurn(
   let lastText = "";
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const response = await client.beta.messages.create(
+    const response = await client.messages.create(
       {
         model: HOST_MODEL,
         // Replies are one to three sentences; this bounds the cost of each call.
         max_tokens: 1024,
-        // If a safety check declines, the API retries on a fallback model in the same call.
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
         output_config: { effort: "low" },
         // The long, unchanging part first with a cache marker; today's date after it.
         system: [
@@ -101,20 +102,20 @@ export async function runHostTurn(
     }
 
     const text = response.content
-      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
       .map((b) => b.text)
       .join("\n")
       .trim();
     if (text) lastText = text;
 
-    const toolUses = response.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+    const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     if (response.stop_reason !== "tool_use" || toolUses.length === 0) {
       return { reply: replyText(lastText), draft: state.draft, offer: state.offer };
     }
 
     // Keep the whole reply, thinking included, so the next call continues it unchanged.
     messages.push({ role: "assistant", content: response.content });
-    const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+    const results: Anthropic.ToolResultBlockParam[] = [];
     // One at a time: update_booking and offer_times both read the card.
     for (const use of toolUses) {
       const outcome = await runTool(use.name, use.input, state);
@@ -127,7 +128,7 @@ export async function runHostTurn(
 }
 
 /** The chat as Claude messages, with the current booking card added to the guest's latest message. */
-function toApiMessages({ messages, draft }: HostRequest): Anthropic.Beta.BetaMessageParam[] {
+function toApiMessages({ messages, draft }: HostRequest): Anthropic.MessageParam[] {
   const filled = bookingFields.filter((f) => draft[f]).map((f) => `${f}: ${draft[f]}`);
   const card = `[Booking card on screen: ${filled.length > 0 ? filled.join("; ") : "empty"}]`;
 

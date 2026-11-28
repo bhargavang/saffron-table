@@ -19,7 +19,7 @@ import { requiredDraftFields, type TimeOffer } from "./shared";
 const dateProp = { type: "string", description: "Date as YYYY-MM-DD" };
 const timeProp = { type: "string", description: "Time as HH:MM on the 24-hour clock, e.g. 19:30" };
 
-export const hostTools: Anthropic.Beta.BetaTool[] = [
+export const hostTools: Anthropic.Tool[] = [
   {
     name: "check_availability",
     description:

@@ -10,7 +10,7 @@
 6. README with real screenshots; public repo; live on Vercel (11 Nov)
 7. Security review fixes: visitors' details hidden in the demo, session secret, rate-limit key (22 Nov)
 8. Pre-launch inspection: input checks, error pages, reduced motion, photo fallbacks, tests, these docs (27 Nov)
-9. AI host on the booking page: chat with Claude, booking card, form fallback, rate limits and a daily ceiling, tests with a fake Claude server (29 Nov)
+9. AI host on the booking page: chat with Claude, booking card, form fallback, rate limits and a daily ceiling, tests with a fake Claude server; runs on Claude Haiku 5.5 to keep the demo cheap (29 Nov)
 
 ## Next
 

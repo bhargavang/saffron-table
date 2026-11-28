@@ -75,7 +75,7 @@ All the restaurant's details (name, hours, address, phone, booking rules) live i
 - [Tailwind CSS 4](https://tailwindcss.com)
 - Storage: PostgreSQL through [postgres.js](https://github.com/porsager/postgres) (Neon, Supabase or any Postgres), or a local JSON file that needs no setup
 - Email: [Resend](https://resend.com)'s HTTP API, or printed to the server log while developing
-- AI host: the [Claude API](https://platform.claude.com) (Claude Opus 5.5) through Anthropic's TypeScript SDK, with three tools of its own
+- AI host: the [Claude API](https://platform.claude.com) (Claude Haiku 5.5) through Anthropic's TypeScript SDK, with three tools of its own
 - Hosting: made for [Vercel](https://vercel.com), runs anywhere Node.js does
 
 ## How it holds up

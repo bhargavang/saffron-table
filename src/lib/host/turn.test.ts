@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { slotsFor } from "@/lib/bookings/dates";
 
 import { hostChat } from "./shared";
-import { cleanDraft, HOST_MODEL, parseHostRequest, runHostTurn } from "./turn";
+import { cleanDraft, parseHostRequest, runHostTurn } from "./turn";
 
 vi.mock("@/lib/bookings/service", () => ({ getAvailability: vi.fn() }));
 const { getAvailability } = await import("@/lib/bookings/service");
@@ -86,19 +86,19 @@ describe("cleanDraft", () => {
 });
 
 /** A stand-in for the Claude client that plays back canned replies. */
-function fakeClaude(replies: Partial<Anthropic.Beta.BetaMessage>[]) {
+function fakeClaude(replies: Partial<Anthropic.Message>[]) {
   const create = vi.fn(async () => {
     const next = replies.shift();
     if (!next) throw new Error("no more canned replies");
-    return { content: [], stop_reason: "end_turn", ...next } as Anthropic.Beta.BetaMessage;
+    return { content: [], stop_reason: "end_turn", ...next } as Anthropic.Message;
   });
-  return { client: { beta: { messages: { create } } } as unknown as Anthropic, create };
+  return { client: { messages: { create } } as unknown as Anthropic, create };
 }
 
 const toolUse = (id: string, name: string, input: unknown) =>
-  ({ type: "tool_use", id, name, input }) as Anthropic.Beta.BetaToolUseBlock;
-const text = (t: string) => ({ type: "text", text: t, citations: null }) as Anthropic.Beta.BetaTextBlock;
-const thinking = { type: "thinking", thinking: "", signature: "sig" } as Anthropic.Beta.BetaThinkingBlock;
+  ({ type: "tool_use", id, name, input }) as Anthropic.ToolUseBlock;
+const text = (t: string) => ({ type: "text", text: t, citations: null }) as Anthropic.TextBlock;
+const thinking = { type: "thinking", thinking: "", signature: "sig" } as Anthropic.ThinkingBlock;
 
 describe("runHostTurn", () => {
   const request = () => parseHostRequest({ messages: [{ role: "guest", text: "Table for 4 tomorrow at 8?" }], draft: {} }, now)!;
@@ -124,26 +124,27 @@ describe("runHostTurn", () => {
     expect(create).toHaveBeenCalledTimes(2);
 
     // Second call: the first reply goes back unchanged (thinking included), then the results.
-    const second = (create.mock.calls[1] as unknown as [Anthropic.Beta.MessageCreateParams])[0];
+    const second = (create.mock.calls[1] as unknown as [Anthropic.MessageCreateParams])[0];
     const [, assistant, results] = second.messages;
     expect(assistant).toEqual({ role: "assistant", content: expect.arrayContaining([thinking]) });
     expect(results.role).toBe("user");
-    expect((results.content as Anthropic.Beta.BetaToolResultBlockParam[]).map((r) => r.tool_use_id)).toEqual(["t1", "t2"]);
+    expect((results.content as Anthropic.ToolResultBlockParam[]).map((r) => r.tool_use_id)).toEqual(["t1", "t2"]);
   });
 
   it("sends a cacheable prompt and the booking card", async () => {
     const { client, create } = fakeClaude([{ content: [text("Hello!")] }]);
     await runHostTurn(client, request(), { now });
 
-    const params = (create.mock.calls[0] as unknown as [Anthropic.Beta.MessageCreateParams])[0];
-    expect(params.model).toBe(HOST_MODEL);
+    const params = (create.mock.calls[0] as unknown as [Anthropic.MessageCreateParams])[0];
+    expect(params.model).toBe("claude-haiku-5-5");
+    expect(params).not.toHaveProperty("fallbacks"); // Haiku 5.5 has no server-side fallback
     expect(params.output_config).toEqual({ effort: "low" });
     expect(params.tools?.map((t) => ("name" in t ? t.name : ""))).toEqual(["check_availability", "offer_times", "update_booking"]);
-    const system = params.system as Anthropic.Beta.BetaTextBlockParam[];
+    const system = params.system as Anthropic.TextBlockParam[];
     expect(system[0].cache_control).toEqual({ type: "ephemeral" });
     expect(system[0].text).not.toMatch(/2026/); // nothing that changes daily in the cached part
     expect(system[1].text).toMatch(/tomorrow: Monday, 30 November 2026 = 2026-11-30/);
-    const last = params.messages[params.messages.length - 1].content as Anthropic.Beta.BetaTextBlockParam[];
+    const last = params.messages[params.messages.length - 1].content as Anthropic.TextBlockParam[];
     expect(last[0].text).toBe("[Booking card on screen: empty]");
     expect(last[1].text).toBe("Table for 4 tomorrow at 8?");
   });
@@ -164,7 +165,7 @@ describe("runHostTurn", () => {
 
   it("passes API errors up to the route", async () => {
     const create = vi.fn().mockRejectedValue(new Error("boom"));
-    const client = { beta: { messages: { create } } } as unknown as Anthropic;
+    const client = { messages: { create } } as unknown as Anthropic;
     await expect(runHostTurn(client, request(), { now })).rejects.toThrow("boom");
   });
 });

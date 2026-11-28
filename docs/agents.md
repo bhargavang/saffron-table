@@ -4,7 +4,7 @@
 
 **The booking host** (`/book`, "Chat with our host"). A guest chats in plain words; the host answers questions about the menu, hours and location, and fills in a booking card. The guest checks the card and presses "Send request" themselves.
 
-- **Model:** Claude Opus 5.5 (`claude-opus-5-5`) through the Messages API with the official TypeScript SDK, effort `low`, at most 1,024 output tokens per call and 4 calls per guest message. Server-side refusal fallbacks are on (`fallbacks: "default"`).
+- **Model:** Claude Haiku 5.5 (`claude-haiku-5-5`) through the Messages API with the official TypeScript SDK, effort `low` (thinking stays on, as the model's default), at most 1,024 output tokens per call and 4 calls per guest message. Haiku 5.5 has no server-side refusal fallback, so a decline gets a polite "I can only help with bookings and the menu" reply. Chosen over Claude Opus 5.5 to keep a public demo cheap (about 40 times less per message); for a client who wants stronger answers, change `HOST_MODEL` in `src/lib/host/turn.ts` and re-test.
 - **Prompt:** `src/lib/host/prompt.ts`, built from `site.ts` and `menu.ts`. The long part never changes between requests, so it is cached; today's date and the coming week's dates follow it in a second block.
 - **Tools** (`src/lib/host/tools.ts`): `check_availability` (read-only slot states), `offer_times` (time buttons under the reply), `update_booking` (fills the card, using the form's own checks). None of them saves a booking or reads other guests' bookings.
 - **Loop:** `src/lib/host/turn.ts` runs the tools Claude asks for and sends earlier replies back unchanged, thinking blocks included.
