@@ -50,9 +50,9 @@ type Availability = { key: string; slots: Record<string, SlotState> };
  * `demoMode` is on while the public demo admin password is in use (anyone can
  * read bookings then), so guests are asked not to use real details.
  */
-export function BookingForm({ demoMode }: { demoMode: boolean }) {
+export function BookingForm({ demoMode, initialValues }: { demoMode: boolean; initialValues?: FormValues }) {
   const [state, formAction, pending] = useActionState<BookingState, FormData>(requestBooking, { status: "idle" });
-  const [values, setValues] = useState<FormValues>(emptyForm);
+  const [values, setValues] = useState<FormValues>(initialValues ?? emptyForm);
   // A field's own check: a message, null when it passed, or absent when not checked yet.
   const [checked, setChecked] = useState<Partial<Record<BookingField, string | null>>>({});
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -508,7 +508,7 @@ function StepButton({ label, onClick, disabled, path }: { label: string; onClick
   );
 }
 
-function Confirmation({
+export function Confirmation({
   booking,
   guestEmailed,
 }: {

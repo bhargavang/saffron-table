@@ -1,6 +1,6 @@
 # Saffron Table
 
-A restaurant website with online table booking. Guests pick a time, the restaurant accepts or declines it from a simple admin page, and both sides get an email.
+A restaurant website with online table booking. Guests pick a time on a form or simply chat with an AI host, the restaurant accepts or declines the request from a simple admin page, and both sides get an email.
 
 ![Saffron Table home page](docs/screenshots/home.jpg)
 
@@ -18,6 +18,7 @@ The live demo has no database attached yet, so bookings made there are kept in t
 - Full menu with categories, prices, veg/non-veg marks, spicy and signature tags, and a veg-only switch
 - Photo gallery with a full-screen viewer (arrow keys and Esc work)
 - Table booking: pick a date, the number of guests and a time. Times come from the opening hours, and full or past slots are greyed out. Name, mobile number and email are checked as you type, and again on the server.
+- Or book by chatting: an AI host (Claude) answers questions about the menu and hours, checks which times are free, offers them as buttons and fills in a booking card as you talk. You check the card and send the request yourself, and if the host is busy, one tap moves everything you've told it into the form.
 - An email when the request arrives, and another when it's confirmed or declined
 - Floating WhatsApp button and a click-to-call number on every page
 
@@ -38,12 +39,15 @@ All the restaurant's details (name, hours, address, phone, booking rules) live i
 
 ## Screenshots
 
-| Home | Booking | Admin |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/home-phone.jpg" alt="Home page on a phone" width="250"> | <img src="docs/screenshots/booking-phone.jpg" alt="Choosing a date and time on a phone" width="250"> | <img src="docs/screenshots/admin-phone.jpg" alt="Bookings admin on a phone" width="250"> |
+| Home | Chat with the host | Booking form | Admin |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/home-phone.jpg" alt="Home page on a phone" width="200"> | <img src="docs/screenshots/host-phone.jpg" alt="The AI host offering three times as buttons, with the booking summary pinned above" width="200"> | <img src="docs/screenshots/booking-phone.jpg" alt="Choosing a date and time on a phone" width="200"> | <img src="docs/screenshots/admin-phone.jpg" alt="Bookings admin on a phone" width="200"> |
 
 <details>
 <summary>More screenshots (desktop)</summary>
+
+**Booking by chat**
+![A chat with the AI host next to a booking card with every detail ticked and a Send request button](docs/screenshots/host.jpg)
 
 **Menu**
 ![Menu page](docs/screenshots/menu.jpg)
@@ -71,6 +75,7 @@ All the restaurant's details (name, hours, address, phone, booking rules) live i
 - [Tailwind CSS 4](https://tailwindcss.com)
 - Storage: PostgreSQL through [postgres.js](https://github.com/porsager/postgres) (Neon, Supabase or any Postgres), or a local JSON file that needs no setup
 - Email: [Resend](https://resend.com)'s HTTP API, or printed to the server log while developing
+- AI host: the [Claude API](https://platform.claude.com) (Claude Opus 5.5) through Anthropic's TypeScript SDK, with three tools of its own
 - Hosting: made for [Vercel](https://vercel.com), runs anywhere Node.js does
 
 ## How it holds up
@@ -130,13 +135,16 @@ All settings are environment variables. `.env.example` lists them with notes.
 | `EMAIL_FROM` | Sender, e.g. `Saffron Table <bookings@your-domain.com>` |
 | `OWNER_EMAIL` | Where new-booking emails go |
 | `SITE_URL` | Public address of the site, used in the sitemap and email links |
+| `ANTHROPIC_API_KEY` | Turns on the AI host on the booking page. Leave empty for the form only. |
+| `HOST_DAILY_LIMIT` | Chat messages the whole site can send in 24 hours (default 200), to cap the Claude bill |
 
 ## Putting it online
 
 1. Import the repo into Vercel.
 2. Create a Postgres database on Neon or Supabase and set `DATABASE_URL` to its pooled connection string.
 3. Set `ADMIN_PASSWORD_HASH` and `ADMIN_SESSION_SECRET` (`npm run hash-password -- "your-password"` prints both), set `demo.show` to `false`, and add `OWNER_EMAIL` and, for real emails, `RESEND_API_KEY` and `EMAIL_FROM`.
-4. Deploy.
+4. For the AI host, add `ANTHROPIC_API_KEY` and set a monthly spend limit in the Anthropic Console.
+5. Deploy. (The booking page is built ahead of time, so redeploy after adding or removing the Claude key.)
 
 Without `DATABASE_URL`, Vercel can only keep bookings in temporary storage that gets wiped, which is fine for a quick look but not for real use.
 
@@ -155,6 +163,7 @@ src/
     (site)/          public pages: home, menu, gallery, book
     admin/           sign-in and the bookings page
     api/availability GET endpoint the booking form uses
+    api/host         POST endpoint for the AI host's replies
     opengraph-image.tsx, sitemap.ts, robots.ts
   components/        header, footer, hero, menu marks, WhatsApp button…
   lib/
@@ -163,16 +172,18 @@ src/
     photos.ts        photo list and credits
     bookings/        validation, time slots, storage (file or Postgres), demo data
     email/           email templates and sending
+    host/            the AI host: prompt, tools, the Claude call and its limits
     admin-*.ts       password check and signed sessions
   proxy.ts           sends signed-out visitors from /admin to the sign-in page
 ```
 
 ## How I tested it
 
-- `npm test` (Vitest: masking, demo mode and the session key rules), `npm run build`, TypeScript and ESLint all pass.
+- `npm test` (Vitest: masking, demo mode, the session key rules, storage and the AI host), `npm run build`, TypeScript and ESLint all pass.
 - I went through the booking flow and the admin page in Chrome at phone and desktop sizes, locally and on the live Vercel deployment.
 - I ran the Postgres storage against [PGlite](https://pglite.dev) (Postgres compiled to WebAssembly) on my machine: tables were created on the first request, sample data was added, bookings and status changes were saved, and a booking that would have overfilled a slot was turned away. With the database stopped, the pages kept loading and the booking form showed the phone and WhatsApp fallback.
-- Not tested yet: a hosted Neon or Supabase database, and sending real email through Resend.
+- The AI host has its own tests for its tools, the Claude tool loop and the endpoint's limits. I also ran a production build against `scripts/fake-claude.mjs`, a stand-in for the Claude API that refuses any request the real one would, and booked by chat at phone and desktop sizes, then tried Claude being overloaded and a series of hostile requests with curl. Details are in [docs/testing.md](docs/testing.md).
+- Not tested yet: a hosted Neon or Supabase database, sending real email through Resend, and the AI host against the live Claude API.
 
 ### Lighthouse
 

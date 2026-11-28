@@ -14,7 +14,7 @@ Saffron Table shows what a restaurant's own site with direct bookings looks like
 
 ## Goals
 
-- A guest can book a table in under a minute on a phone.
+- A guest can book a table in under a minute on a phone, by form or by chatting with the AI host.
 - The restaurant never gets two bookings for the last table.
 - The owner can answer a request in one tap.
 - Pages load fast and rank well: static pages, real SEO metadata.
@@ -22,7 +22,7 @@ Saffron Table shows what a restaurant's own site with direct bookings looks like
 
 ## In scope
 
-Home, menu, gallery, location and hours, booking form with validation, availability per time slot, guest and owner emails, password-protected admin with accept/decline, floating WhatsApp button, SEO (titles, sitemap, robots, Open Graph image, structured data).
+Home, menu, gallery, location and hours, booking form with validation, an AI host that books by chat (the guest always sends the request themselves), availability per time slot, guest and owner emails, password-protected admin with accept/decline, floating WhatsApp button, SEO (titles, sitemap, robots, Open Graph image, structured data).
 
 ## Not in scope
 
@@ -32,3 +32,4 @@ Home, menu, gallery, location and hours, booking form with validation, availabil
 - Several branches or several admin users with roles
 - POS or reservation-platform integrations
 - SMS or WhatsApp notifications sent by the system
+- An AI host that changes or cancels bookings, or works outside the booking page

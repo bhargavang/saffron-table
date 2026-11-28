@@ -9,6 +9,7 @@
 | Floating WhatsApp button | Done |
 | Booking form: date, guests, time, name, phone, email, occasion, notes, with validation | Done |
 | Availability per time slot (full and past slots disabled) | Done |
+| AI host: book by chatting, menu and hours questions, a booking card the guest sends, form fallback | Done (tested with a fake Claude server; not yet against the live API) |
 | Capacity guard that holds under simultaneous requests | Done (tested on the file store and on Postgres via PGlite) |
 | Guest emails (request received, confirmed, declined) and owner email | Done (tested in console mode; not yet with a real Resend key) |
 | Admin: sign-in, stats, tabs, search, accept/decline | Done |

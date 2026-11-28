@@ -27,7 +27,7 @@ create table bookings (
 create index bookings_date_time_idx on bookings (date, time);
 
 create table rate_limit_hits (
-  key  text not null,                        -- e.g. login:<hashed IP>
+  key  text not null,                        -- e.g. login:<hashed IP>, host:<hashed IP>, host:all
   at   timestamptz not null default now()
 );
 create index rate_limit_hits_key_at_idx on rate_limit_hits (key, at);
@@ -47,7 +47,7 @@ Creating a booking takes `pg_advisory_xact_lock` on the date and time, sums the 
 
 ## Housekeeping
 
-Rate-limit rows older than a day are deleted now and then (on about 5% of hits). Bookings are kept indefinitely; a real restaurant should decide how long to keep guests' details and delete older rows.
+Rate-limit rows older than a day are deleted now and then (on about 5% of hits). The AI host's daily ceiling counts `host:all` rows from the last 24 hours, so it relies on this window. Chats are never stored. Bookings are kept indefinitely; a real restaurant should decide how long to keep guests' details and delete older rows.
 
 ## Backups
 

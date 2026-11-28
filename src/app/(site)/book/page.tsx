@@ -1,9 +1,10 @@
 import { OpeningHours } from "@/components/OpeningHours";
 import { demoPasswordInUse } from "@/lib/admin-session";
+import { hostEnabled } from "@/lib/host/config";
 import { pageMetadata } from "@/lib/seo";
 import { site, whatsappLink } from "@/lib/site";
 
-import { BookingForm } from "./BookingForm";
+import { BookingPanel } from "./BookingPanel";
 
 export const metadata = pageMetadata({
   title: "Book a table",
@@ -14,25 +15,10 @@ export const metadata = pageMetadata({
 
 export default function BookPage() {
   return (
-    <>
-      <section className="bg-cocoa text-cream">
-        <div className="mx-auto max-w-6xl px-4 pb-14 pt-14 sm:px-6 md:pb-16 md:pt-20">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-saffron">Reservations</p>
-          <h1 className="mt-3 max-w-2xl font-display text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-            Book a table
-          </h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-cream/70">
-            Pick a time that suits you. We&apos;ll check the table plan and confirm by email,
-            usually within the hour.
-          </p>
-        </div>
-      </section>
-
-      <section className="mx-auto grid max-w-6xl gap-12 px-4 py-12 sm:px-6 md:py-16 lg:grid-cols-[1fr_20rem] lg:gap-16">
-        <div className="min-w-0">
-          <BookingForm demoMode={demoPasswordInUse() !== null} />
-        </div>
-
+    <BookingPanel
+      hostOn={hostEnabled()}
+      demoMode={demoPasswordInUse() !== null}
+      aside={
         <aside className="space-y-8 lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-3xl bg-sand/70 p-6">
             <h2 className="font-display text-xl font-semibold">Good to know</h2>
@@ -72,7 +58,7 @@ export default function BookPage() {
             </p>
           </div>
         </aside>
-      </section>
-    </>
+      }
+    />
   );
 }

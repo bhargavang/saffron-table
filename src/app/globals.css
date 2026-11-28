@@ -28,6 +28,12 @@ body {
   color: var(--color-ink);
 }
 
+/* While the booking chat is open, its message box sits where the floating
+   WhatsApp button would cover it, so the button steps aside. */
+body:has(#panel-chat:not([hidden])) [data-floating-whatsapp] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

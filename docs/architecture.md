@@ -12,6 +12,7 @@ Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, TypeSc
 | `/admin/login` | Static | Sign-in form (Server Action) |
 | `/admin` | Partial prerender | Static shell; bookings stream in after the session check |
 | `/api/availability` | Dynamic | Which times are open for a date and party size |
+| `/api/host` | Dynamic | One reply from the AI host (Claude API) |
 | `/sitemap.xml`, `/robots.txt`, `/opengraph-image` | Static | The OG image is generated at build time |
 
 `src/proxy.ts` sends signed-out visitors from `/admin` to `/admin/login`.
@@ -23,6 +24,7 @@ Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, TypeSc
 - `src/lib/bookings/service.ts`: the booking logic (availability, create, list, status, rate limits, demo data).
 - `src/lib/bookings/store/`: the storage interface and its two backends (`file.ts`, `postgres.ts`), picked in `index.ts` by `DATABASE_URL`.
 - `src/lib/email/`: templates and sending.
+- `src/lib/host/`: the AI host: prompt, tools, the tool loop and request checks. `src/app/(site)/book/HostChat.tsx` is the chat and booking card; `BookingPanel.tsx` switches between chat and form.
 - `src/lib/admin-auth.ts`, `admin-session.ts`: password check and signed session cookies.
 - `src/lib/privacy.ts`: hides visitors' details in the admin while the public demo password is in use.
 
@@ -33,6 +35,13 @@ Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, TypeSc
 3. The service checks the visitor's rate limit, then the store checks capacity and saves the booking in one step (a per-slot lock in Postgres, a write queue in the file store).
 4. The response goes back straight away. Emails are sent afterwards with `after()`, so a slow or failed email never loses a booking.
 
+## Chat booking flow
+
+1. The browser keeps the chat and the booking card, and sends both with each message to `POST /api/host`. The server keeps nothing between messages.
+2. The route checks the origin, size and shape, then two rate limits (per visitor, and a daily ceiling for the whole site).
+3. `runHostTurn` calls Claude with the cached prompt and three tools, runs the tools it asks for (at most four calls), and returns the reply, the updated card and any time buttons.
+4. When the card is complete, the guest presses "Send request". That calls the same `requestBooking` Server Action as the form, so the same validation, capacity check, rate limit and emails apply.
+
 ## Scaling
 
 - Public pages are static and served from Vercel's CDN.
@@ -40,3 +49,4 @@ Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, TypeSc
 - No state is kept in server memory: sessions are signed cookies, rate limits live in the database, and the capacity check is enforced by the database. Any number of server instances can run.
 - Each instance keeps a small Postgres pool (`DATABASE_POOL_MAX`, default 5). For real traffic, use the pooled connection string from Neon or Supabase.
 - The JSON file store is for local use and single-server setups only.
+- The AI host is stateless too: each message carries the whole chat (capped at 20 messages), and its rate limits live in the same table as the others.
