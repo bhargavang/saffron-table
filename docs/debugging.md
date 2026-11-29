@@ -10,7 +10,7 @@ Server logs (terminal locally, Vercel's Logs tab in production) use these prefix
 | `[availability] store unavailable` | The availability check couldn't reach storage |
 | `[admin] …` | Sign-in problems: rate-limit check failed, or `ADMIN_SESSION_SECRET` missing |
 | `[email] could not send …` | Resend rejected or timed out; the booking itself was saved |
-| `[host] Claude call failed <ErrorName> <status>` | The AI host couldn't get a reply; the guest saw "busy" or "isn't working" with a link to the form. 400: the API rejected the request (its message says why, for example a tool schema). 401: wrong `ANTHROPIC_API_KEY`. 429 or 529: Claude is overloaded. |
+| `[host] Gemini call failed <ErrorName> <status>` | The AI host couldn't get a reply; the guest saw "busy" or "isn't working" with a link to the form. 400: the API rejected the request. 403: wrong `GEMINI_API_KEY`. 404: wrong `GEMINI_MODEL`. 429: the free quota is used up (per minute or per day). 5xx: Gemini is overloaded. |
 | `[host] tool failed <tool>` | A host tool couldn't reach storage; the host was told to ask the guest to try again or call |
 | `[host] rate-limit store unavailable` | The chat couldn't check its limits because the database is down |
 | `📧 Email (console mode, not sent)` | No `RESEND_API_KEY`; the email text follows, and locally an HTML copy is in `.data/outbox/` |
@@ -35,10 +35,10 @@ The availability request failed (check the browser's network tab and `[availabil
 Check `RESEND_API_KEY`. With the default `onboarding@resend.dev` sender, Resend only delivers to your own address. On the public demo, guests are never emailed by design.
 
 **The booking page shows only the form, not the chat.**
-`ANTHROPIC_API_KEY` wasn't set when the site was built. Add it and redeploy.
+`GEMINI_API_KEY` wasn't set when the site was built. Add it and redeploy.
 
 **The chat says the host is busy all day.**
-The daily ceiling (`HOST_DAILY_LIMIT`) was reached, or Claude is overloaded; the log says which. Guests can still use the form.
+The daily ceiling (`HOST_DAILY_LIMIT`) was reached, or Gemini's free quota is used up (429 in the log) or it's overloaded. Guests can still use the form. The free quota resets daily; a paid Gemini key or a model with a higher free limit (`GEMINI_MODEL`) gives more.
 
 **The host says something wrong about the menu or hours.**
 It only knows what's in `src/lib/site.ts` and `src/lib/menu.ts` (built into `src/lib/host/prompt.ts`). Fix the data there, not in the prompt.

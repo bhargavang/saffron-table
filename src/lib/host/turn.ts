@@ -1,29 +1,34 @@
 import "server-only";
 
-import type Anthropic from "@anthropic-ai/sdk";
+import { FinishReason, type Content, type GoogleGenAI, type Part } from "@google/genai";
 
-import { bookingFields, checkField, type BookingForm } from "@/lib/bookings/rules";
+import { checkField, emptyForm, type BookingField } from "@/lib/bookings/rules";
 import { site } from "@/lib/site";
 
+import { hostModel } from "./config";
 import { systemPrompt, todayNote } from "./prompt";
-import { emptyDraft, hostChat, type HostMessage, type TimeOffer } from "./shared";
+import {
+  emptyHostDraft,
+  hidePersonalDetails,
+  hostChat,
+  hostFields,
+  type HostDraft,
+  type HostMessage,
+  type TimeOffer,
+} from "./shared";
 import { hostTools, runTool, type ToolState } from "./tools";
-
-/**
- * Claude Haiku 5.5: fast and cheap, and plenty for short chat replies. Thinking
- * stays on (the default) at low effort. This model has no server-side refusal
- * fallback, so a decline is answered politely below.
- */
-export const HOST_MODEL = "claude-haiku-5-5";
 
 /** Model calls allowed for one guest message (each tool round trip is one). */
 const MAX_STEPS = 4;
 
-export type HostRequest = { messages: HostMessage[]; draft: BookingForm };
-export type HostTurn = { reply: string; draft: BookingForm; offer: TimeOffer | null };
+export type HostRequest = { messages: HostMessage[]; draft: HostDraft };
+export type HostTurn = { reply: string; draft: HostDraft; offer: TimeOffer | null };
 
 const NOT_UNDERSTOOD = "Sorry, I lost my thread there. Could you say that again?";
 const DECLINED = `Sorry, I can't help with that. I can help you book a table or answer questions about ${site.name}.`;
+
+/** Reasons Gemini stops that mean it declined, not that it finished. */
+const declinedReasons = new Set<string>([FinishReason.SAFETY, FinishReason.BLOCKLIST, FinishReason.PROHIBITED_CONTENT, FinishReason.SPII]);
 
 /**
  * Checks the shape of a request from the browser. Returns null for anything
@@ -48,100 +53,99 @@ export function parseHostRequest(body: unknown, now: Date = new Date()): HostReq
 }
 
 /**
- * The booking card as the browser sent it, keeping only details that pass the
- * same checks as the form. A forged card can't carry anything the form wouldn't take.
+ * The booking card as the browser sent it, keeping only the details the host
+ * handles and only those that pass the form's own checks. Anything else,
+ * personal details included, is dropped.
  */
-export function cleanDraft(input: unknown, now: Date = new Date()): BookingForm {
-  const draft = { ...emptyDraft };
+export function cleanDraft(input: unknown, now: Date = new Date()): HostDraft {
+  const draft = { ...emptyHostDraft };
   if (!isRecord(input)) return draft;
-  for (const field of bookingFields) {
+  for (const field of hostFields) {
     const value = input[field];
     if (typeof value === "string" && value.length <= 400) draft[field] = value.trim();
   }
-  for (const field of bookingFields) {
-    if (draft[field] && checkField(field, draft, now)) draft[field] = "";
+  for (const field of hostFields) {
+    if (draft[field] && checkField(field as BookingField, { ...emptyForm, ...draft }, now)) draft[field] = "";
   }
   if (!draft.date) draft.time = "";
   return draft;
 }
 
 /**
- * Runs one host reply: sends the chat to Claude, carries out the tools it
+ * Runs one host reply: sends the chat to Gemini, carries out the tools it
  * asks for, and repeats until it answers in words (at most MAX_STEPS calls).
  */
 export async function runHostTurn(
-  client: Anthropic,
+  client: GoogleGenAI,
   request: HostRequest,
   options: { now?: Date; signal?: AbortSignal } = {},
 ): Promise<HostTurn> {
   const now = options.now ?? new Date();
   const state: ToolState = { draft: request.draft, offer: null, now };
-  const messages = toApiMessages(request);
+  const contents = toContents(request);
   let lastText = "";
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const response = await client.messages.create(
-      {
-        model: HOST_MODEL,
-        // Replies are one to three sentences; this bounds the cost of each call.
-        max_tokens: 1024,
-        output_config: { effort: "low" },
-        // The long, unchanging part first with a cache marker; today's date after it.
-        system: [
-          { type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } },
-          { type: "text", text: todayNote(now) },
-        ],
-        tools: hostTools,
-        messages,
+    const response = await client.models.generateContent({
+      model: hostModel(),
+      contents,
+      config: {
+        // The long, unchanging part first, so Gemini can reuse it between requests.
+        systemInstruction: `${systemPrompt}\n\n${todayNote(now)}`,
+        tools: [{ functionDeclarations: hostTools }],
+        // Replies are one to three sentences.
+        maxOutputTokens: 1024,
+        abortSignal: options.signal,
       },
-      { signal: options.signal },
-    );
+    });
 
-    if (response.stop_reason === "refusal") {
-      return { reply: DECLINED, draft: state.draft, offer: state.offer };
-    }
+    if (response.promptFeedback?.blockReason) return { reply: DECLINED, draft: state.draft, offer: state.offer };
 
-    const text = response.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
+    const candidate = response.candidates?.[0];
+    const parts = candidate?.content?.parts ?? [];
+    const text = parts
+      .filter((p) => p.text && !p.thought)
+      .map((p) => p.text)
       .join("\n")
       .trim();
     if (text) lastText = text;
 
-    const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-    if (response.stop_reason !== "tool_use" || toolUses.length === 0) {
+    const calls = parts.flatMap((p) => (p.functionCall ? [p.functionCall] : []));
+    if (calls.length === 0 || !candidate?.content) {
+      if (!lastText && candidate?.finishReason && declinedReasons.has(candidate.finishReason)) {
+        return { reply: DECLINED, draft: state.draft, offer: state.offer };
+      }
       return { reply: replyText(lastText), draft: state.draft, offer: state.offer };
     }
 
-    // Keep the whole reply, thinking included, so the next call continues it unchanged.
-    messages.push({ role: "assistant", content: response.content });
-    const results: Anthropic.ToolResultBlockParam[] = [];
-    // One at a time: update_booking and offer_times both read the card.
-    for (const use of toolUses) {
-      const outcome = await runTool(use.name, use.input, state);
-      results.push({ type: "tool_result", tool_use_id: use.id, content: outcome.content, is_error: outcome.isError });
+    // Send the model's turn back unchanged: its parts carry the thought
+    // signatures Gemini needs to continue.
+    contents.push(candidate.content);
+    const results: Part[] = [];
+    // One at a time: both tools read the card.
+    for (const call of calls) {
+      const outcome = await runTool(call.name, call.args, state);
+      results.push({ functionResponse: { id: call.id, name: call.name, response: outcome.result } });
     }
-    messages.push({ role: "user", content: results });
+    contents.push({ role: "user", parts: results });
   }
 
   return { reply: replyText(lastText), draft: state.draft, offer: state.offer };
 }
 
-/** The chat as Claude messages, with the current booking card added to the guest's latest message. */
-function toApiMessages({ messages, draft }: HostRequest): Anthropic.MessageParam[] {
-  const filled = bookingFields.filter((f) => draft[f]).map((f) => `${f}: ${draft[f]}`);
+/**
+ * The chat as Gemini contents, with personal details hidden and the current
+ * booking card added to the guest's latest message.
+ */
+function toContents({ messages, draft }: HostRequest): Content[] {
+  const filled = hostFields.filter((f) => draft[f]).map((f) => `${f}: ${draft[f]}`);
   const card = `[Booking card on screen: ${filled.length > 0 ? filled.join("; ") : "empty"}]`;
 
   return messages.map((m, i) => {
-    if (m.role === "host") return { role: "assistant", content: m.text };
-    if (i < messages.length - 1) return { role: "user", content: m.text };
-    return {
-      role: "user",
-      content: [
-        { type: "text", text: card },
-        { type: "text", text: m.text },
-      ],
-    };
+    const text = hidePersonalDetails(m.text);
+    if (m.role === "host") return { role: "model", parts: [{ text }] };
+    if (i < messages.length - 1) return { role: "user", parts: [{ text }] };
+    return { role: "user", parts: [{ text: card }, { text }] };
   });
 }
 

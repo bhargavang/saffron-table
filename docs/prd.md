@@ -22,7 +22,7 @@ Saffron Table shows what a restaurant's own site with direct bookings looks like
 
 ## In scope
 
-Home, menu, gallery, location and hours, booking form with validation, an AI host that books by chat (the guest always sends the request themselves), availability per time slot, guest and owner emails, password-protected admin with accept/decline, floating WhatsApp button, SEO (titles, sitemap, robots, Open Graph image, structured data).
+Home, menu, gallery, location and hours, booking form with validation, an AI host that books by chat (the guest adds their own details and always sends the request themselves; the AI never sees personal details), availability per time slot, guest and owner emails, password-protected admin with accept/decline, floating WhatsApp button, SEO (titles, sitemap, robots, Open Graph image, structured data).
 
 ## Not in scope
 

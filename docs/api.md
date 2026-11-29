@@ -38,19 +38,19 @@ One reply from the AI host on the booking page. Public, never cached. Only accep
 ```json
 {
   "messages": [{ "role": "guest", "text": "Table for 4 tomorrow around 8?" }],
-  "draft": { "date": "", "time": "", "guests": "", "name": "", "phone": "", "email": "", "occasion": "", "notes": "" }
+  "draft": { "date": "", "time": "", "guests": "", "occasion": "", "notes": "" }
 }
 ```
 
-`messages` is the chat so far: 1–20 items, starting and ending with the guest; guest texts up to 500 characters, host texts up to 1,000. `draft` is the booking card; any detail the booking form wouldn't accept is dropped.
+`messages` is the chat so far: 1–20 items, starting and ending with the guest; guest texts up to 500 characters, host texts up to 1,000. `draft` is the host's part of the booking card; any detail the booking form wouldn't accept is dropped, and so is anything else (the browser never sends the guest's name, mobile or email here). Phone numbers and emails typed into the chat are hidden before the text goes to Gemini.
 
 **200**
 
 ```json
 {
   "ok": true,
-  "reply": "Monday at 8 pm is free for 4. Tap it to choose it.",
-  "draft": { "date": "2026-11-30", "time": "", "guests": "4", "name": "", "phone": "", "email": "", "occasion": "Birthday", "notes": "" },
+  "reply": "Lovely! These are free around 8 pm. Tap the one that suits you.",
+  "draft": { "date": "2026-11-30", "time": "", "guests": "4", "occasion": "Birthday", "notes": "" },
   "offer": { "date": "2026-11-30", "times": [{ "time": "20:00", "fewLeft": false }] }
 }
 ```
@@ -61,9 +61,9 @@ One reply from the AI host on the booking page. Public, never cached. Only accep
 
 - `400 invalid`: not the shape above. `403 invalid`: from another site. `413 invalid`: over 40 KB. `415 invalid`: not JSON.
 - `429 rate_limited`: over 20 messages from one visitor in 10 minutes (an IPv6 /64 counts as one visitor).
-- `503 busy`: Claude is overloaded or slow (over 45 s), or the site's daily message ceiling (`HOST_DAILY_LIMIT`, default 200) is reached.
-- `503 unavailable`: the key is wrong, Claude rejected the request, or the rate-limit store is down.
-- `503 off`: no `ANTHROPIC_API_KEY`.
+- `503 busy`: Gemini is overloaded, slow (over 45 s) or out of free quota (its 429), or the site's daily message ceiling (`HOST_DAILY_LIMIT`, default 200) is reached.
+- `503 unavailable`: the key or model name is wrong, Gemini rejected the request, or the rate-limit store is down.
+- `503 off`: no `GEMINI_API_KEY`.
 
 ## Server Actions
 

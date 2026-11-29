@@ -12,7 +12,7 @@ Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, TypeSc
 | `/admin/login` | Static | Sign-in form (Server Action) |
 | `/admin` | Partial prerender | Static shell; bookings stream in after the session check |
 | `/api/availability` | Dynamic | Which times are open for a date and party size |
-| `/api/host` | Dynamic | One reply from the AI host (Claude API) |
+| `/api/host` | Dynamic | One reply from the AI host (Gemini API) |
 | `/sitemap.xml`, `/robots.txt`, `/opengraph-image` | Static | The OG image is generated at build time |
 
 `src/proxy.ts` sends signed-out visitors from `/admin` to `/admin/login`.
@@ -37,9 +37,9 @@ Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, TypeSc
 
 ## Chat booking flow
 
-1. The browser keeps the chat and the booking card, and sends both with each message to `POST /api/host`. The server keeps nothing between messages.
+1. The browser keeps the chat and the booking card, and sends the chat and the host's part of the card (date, time, guests, occasion, note) with each message to `POST /api/host`. The guest's name, mobile and email stay in the browser until the request is sent. The server keeps nothing between messages.
 2. The route checks the origin, size and shape, then two rate limits (per visitor, and a daily ceiling for the whole site).
-3. `runHostTurn` calls Claude with the cached prompt and three tools, runs the tools it asks for (at most four calls), and returns the reply, the updated card and any time buttons.
+3. `runHostTurn` hides phone numbers and emails in the chat, calls Gemini with the prompt and two tools, runs the tools it asks for (at most four calls), and returns the reply, the updated card and any time buttons.
 4. When the card is complete, the guest presses "Send request". That calls the same `requestBooking` Server Action as the form, so the same validation, capacity check, rate limit and emails apply.
 
 ## Scaling

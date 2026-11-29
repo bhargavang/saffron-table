@@ -5,15 +5,17 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { formatDate } from "@/lib/bookings/dates";
 import {
   bookingFields,
+  checkField,
+  emptyForm,
   formatPhone,
   normalisePhone,
   validateBooking,
   type BookingForm as FormValues,
 } from "@/lib/bookings/rules";
 import {
-  emptyDraft,
   historyToSend,
   hostChat,
+  hostFields,
   requiredDraftFields,
   type HostErrorCode,
   type HostResponse,
@@ -45,13 +47,15 @@ const GREETING: ChatItem = {
 const SUGGESTIONS = ["Table for 2 tonight", "Table for 4 this Saturday", "What's good for vegetarians?"];
 
 /**
- * Chat with the AI host. The host fills in the booking card as the guest
- * talks; the guest checks the card and sends the request themselves, through
- * the same server action as the form.
+ * Chat with the AI host. The host fills in the date, time and party size on
+ * the booking card as the guest talks; the guest types their name, mobile and
+ * email into the card (those stay in the browser until the request is sent,
+ * and never go to the AI), then sends the request themselves, through the
+ * same server action as the form.
  */
 export function HostChat({ demoMode, onUseForm }: { demoMode: boolean; onUseForm: (draft: FormValues) => void }) {
   const [items, setItems] = useState<ChatItem[]>([GREETING]);
-  const [draft, setDraft] = useState<FormValues>(emptyDraft);
+  const [draft, setDraft] = useState<FormValues>({ ...emptyForm, guests: "" });
   const [input, setInput] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -76,12 +80,13 @@ export function HostChat({ demoMode, onUseForm }: { demoMode: boolean; onUseForm
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: historyToSend(history.filter((m) => !m.local).map(({ role, text }) => ({ role, text }))),
-          draft,
+          // Only what the host handles: personal details never leave the card.
+          draft: Object.fromEntries(hostFields.map((f) => [f, draft[f]])),
         }),
       });
       const data = (await res.json()) as HostResponse;
       if (data.ok) {
-        setDraft(data.draft);
+        setDraft((d) => ({ ...d, ...data.draft }));
         setItems((list) => [
           ...list,
           { id: nextId.current++, role: "host", text: data.reply.slice(0, hostChat.maxHostChars), offer: data.offer },
@@ -142,6 +147,7 @@ export function HostChat({ demoMode, onUseForm }: { demoMode: boolean; onUseForm
     busy: waiting,
     onSend: sendRequest,
     onEdit: () => onUseForm(draft),
+    onContact: (field: ContactField, value: string) => setDraft((d) => ({ ...d, [field]: value })),
   };
 
   return (
@@ -257,15 +263,15 @@ export function HostChat({ demoMode, onUseForm }: { demoMode: boolean; onUseForm
               </button>
             </div>
             <p className="mt-2.5 px-2 text-xs leading-relaxed text-muted">
-              You&apos;re chatting with an AI host, powered by Claude. It can get things wrong, so check your booking
-              card before sending. We don&apos;t save this chat.
+              AI host, powered by Google Gemini, which may review chats. It can make mistakes, so check your card.
+              Put your name, mobile and email in the card, not here: they never reach the AI.
             </p>
           </form>
         </div>
       </div>
 
       <aside aria-label="Your booking" className="hidden lg:sticky lg:top-24 lg:block lg:self-start">
-        <BookingCard {...cardProps} />
+        <BookingCard idPrefix="card" {...cardProps} />
       </aside>
     </div>
   );
@@ -330,6 +336,8 @@ function TimeButtons({ offer, onPick }: { offer: TimeOffer; onPick: (label: stri
   );
 }
 
+type ContactField = "name" | "phone" | "email";
+
 type CardProps = {
   draft: FormValues;
   demoMode: boolean;
@@ -338,7 +346,14 @@ type CardProps = {
   error: string | null;
   onSend: () => void;
   onEdit: () => void;
+  onContact: (field: ContactField, value: string) => void;
 };
+
+const contactInputs = [
+  { field: "name", label: "Full name", type: "text", autoComplete: "name" },
+  { field: "phone", label: "Mobile number", type: "tel", autoComplete: "tel", inputMode: "tel", placeholder: "98765 43210" },
+  { field: "email", label: "Email", type: "email", autoComplete: "email" },
+] as const;
 
 const labels: Record<(typeof bookingFields)[number], string> = {
   date: "Date",
@@ -368,8 +383,12 @@ function missingCount(draft: FormValues): number {
   return requiredDraftFields.filter((f) => !draft[f]).length;
 }
 
-/** The full booking card: every detail so far and the Send button. */
-function BookingCard({ draft, demoMode, sending, busy, error, onSend, onEdit }: CardProps) {
+/**
+ * The full booking card: what the host has filled in, the guest's own
+ * details, and the Send button. `idPrefix` keeps ids unique, since the card
+ * is on the page twice (sidebar on desktop, pinned bar on phones).
+ */
+function BookingCard({ idPrefix, draft, demoMode, sending, busy, error, onSend, onEdit, onContact }: CardProps & { idPrefix: string }) {
   const missing = missingCount(draft);
   const ready = missing === 0 && validateBooking(draft).ok;
   const optional = (["occasion", "notes"] as const).filter((f) => draft[f]);
@@ -382,7 +401,7 @@ function BookingCard({ draft, demoMode, sending, busy, error, onSend, onEdit }: 
       </h2>
 
       <dl className="mt-4 divide-y divide-sand border-t border-sand text-[15px]">
-        {[...requiredDraftFields, ...optional].map((field) => {
+        {(["date", "time", "guests", ...optional] as const).map((field) => {
           const value = draft[field];
           return (
             <div key={field} className="flex items-start gap-3 py-2.5">
@@ -390,7 +409,7 @@ function BookingCard({ draft, demoMode, sending, busy, error, onSend, onEdit }: 
               <dd className={`min-w-0 flex-1 break-words ${value ? "font-semibold" : "italic text-muted"}`}>
                 {value ? shown(field, value) : "Not yet"}
               </dd>
-              {requiredDraftFields.includes(field as (typeof requiredDraftFields)[number]) && (
+              {(field === "date" || field === "time" || field === "guests") && (
                 <span
                   aria-hidden="true"
                   className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
@@ -408,6 +427,16 @@ function BookingCard({ draft, demoMode, sending, busy, error, onSend, onEdit }: 
           );
         })}
       </dl>
+
+      <fieldset className="mt-5">
+        <legend className="text-sm font-semibold">Your details</legend>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted">Only the restaurant sees these. They never go to the AI host.</p>
+        <div className="mt-3 space-y-3">
+          {contactInputs.map(({ field, label, ...input }) => (
+            <ContactInput key={field} id={`${idPrefix}-${field}`} field={field} label={label} draft={draft} onChange={onContact} {...input} />
+          ))}
+        </div>
+      </fieldset>
 
       {error && (
         <p role="alert" className="mt-4 rounded-xl border border-chili/30 bg-chili/5 px-4 py-3 text-sm text-chili">
@@ -451,6 +480,49 @@ function BookingCard({ draft, demoMode, sending, busy, error, onSend, onEdit }: 
   );
 }
 
+function ContactInput({
+  id,
+  field,
+  label,
+  draft,
+  onChange,
+  ...input
+}: {
+  id: string;
+  field: ContactField;
+  label: string;
+  draft: FormValues;
+  onChange: (field: ContactField, value: string) => void;
+} & Pick<React.InputHTMLAttributes<HTMLInputElement>, "type" | "autoComplete" | "inputMode" | "placeholder">) {
+  // Checked once the guest leaves the box, with the same rules as the form.
+  const [touched, setTouched] = useState(false);
+  const problem = touched ? checkField(field, draft) : null;
+  return (
+    <div>
+      <label htmlFor={id} className="text-sm text-muted">
+        {label}
+      </label>
+      <input
+        id={id}
+        value={draft[field]}
+        onChange={(e) => onChange(field, e.target.value)}
+        onBlur={() => setTouched(true)}
+        aria-invalid={Boolean(problem)}
+        aria-describedby={problem ? `${id}-error` : undefined}
+        className={`mt-1 block w-full rounded-xl border bg-white px-3.5 py-2.5 text-[15px] outline-none placeholder:text-muted/50 focus:ring-2 focus:ring-saffron/40 ${
+          problem ? "border-chili/60" : "border-sand focus:border-ink/40"
+        }`}
+        {...input}
+      />
+      {problem && (
+        <p id={`${id}-error`} className="mt-1 text-sm font-medium text-chili">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** On phones: a slim summary pinned under the header, opening the full card. */
 function CardSummary(props: CardProps) {
   const [open, setOpen] = useState(false);
@@ -462,6 +534,8 @@ function CardSummary(props: CardProps) {
     draft.guests && `${draft.guests} guest${draft.guests === "1" ? "" : "s"}`,
   ].filter(Boolean);
   const progress = ((requiredDraftFields.length - missing) / requiredDraftFields.length) * 100;
+  // The host's part is done; the guest still has to add their own details.
+  const needsDetails = missing > 0 && Boolean(draft.date && draft.time && draft.guests);
 
   return (
     <div className="sticky top-16 z-10 -mx-4 mb-4 border-b border-sand bg-cream px-4 pb-3 pt-2 sm:-mx-6 sm:px-6 lg:hidden">
@@ -469,7 +543,11 @@ function CardSummary(props: CardProps) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-semibold">{parts.length > 0 ? parts.join(" · ") : "Your booking"}</p>
           <p className="text-[13px] text-muted">
-            {missing === 0 ? "Ready to send" : `${missing} detail${missing === 1 ? "" : "s"} left`}
+            {missing === 0
+              ? "Ready to send"
+              : needsDetails
+                ? "Add your name, mobile and email"
+                : `${missing} detail${missing === 1 ? "" : "s"} left`}
           </p>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-sand" aria-hidden="true">
             <div className="h-full rounded-full bg-leaf transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${progress}%` }} />
@@ -481,14 +559,14 @@ function CardSummary(props: CardProps) {
           aria-expanded={open}
           aria-controls="booking-card-phone"
           className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${
-            missing === 0 && !open ? "bg-cocoa text-cream" : "border border-ink/15 bg-white"
+            (missing === 0 || needsDetails) && !open ? "bg-cocoa text-cream" : "border border-ink/15 bg-white"
           }`}
         >
-          {open ? "Hide" : missing === 0 ? "Review" : "View"}
+          {open ? "Hide" : missing === 0 ? "Review" : needsDetails ? "Add details" : "View"}
         </button>
       </div>
       <div id="booking-card-phone" hidden={!open} className="mt-3 max-h-[60dvh] overflow-y-auto">
-        <BookingCard {...props} />
+        <BookingCard idPrefix="phone-card" {...props} />
       </div>
     </div>
   );

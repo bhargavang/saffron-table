@@ -7,7 +7,7 @@
 | **Unsplash image CDN** | All photos, resized per screen by Unsplash's CDN (`src/lib/image-loader.ts`) | Photo frames show their tinted background and the layout stays intact. Everything else works. |
 | **Google Maps embed** | Map on the home page | The map area stays empty; the address and "Open in Google Maps" link still work. |
 | **Google Fonts** | Fraunces and Inter (self-hosted at build by `next/font`); Fraunces is also fetched at build for the Open Graph image | Only affects the build. If the OG font can't be fetched, the image falls back to a default font. |
-| **Claude API** (Anthropic) | The AI host on the booking page, when `ANTHROPIC_API_KEY` is set | Each call gives up after 20 s with one retry, and a whole reply after 45 s. Overloaded, slow or unreachable: the chat says the host is busy, with "Try again" and "Use the form" (the form keeps what the host had filled in). Wrong key or a rejected request: the chat says it isn't working and offers the form. Without a key the page shows only the form. Guests' messages go to Anthropic to write replies; the site doesn't store them. |
+| **Gemini API** (Google, free tier) | The AI host on the booking page, when `GEMINI_API_KEY` is set | Each call gives up after 20 s and is retried once on a server error; a whole reply gives up after 45 s. Out of free quota (429) is not retried. Overloaded, slow, out of quota or unreachable: the chat says the host is busy, with "Try again" and "Use the form" (the form keeps what the host had filled in). Wrong key or model, or a rejected request: the chat says it isn't working and offers the form. Without a key the page shows only the form. Google doesn't publish free-tier limits (see aistudio.google.com/rate-limit), and on the free tier Google may use and have people review chats, so the host never receives names, phone numbers or emails. |
 | **WhatsApp (wa.me links)** | Floating chat button and the fallback when booking fails | Plain links; nothing to fail on the site's side. |
 | **Vercel** | Hosting, CDN, builds from GitHub | If Vercel is down, the site is down. Static pages are cached at the edge. |
 
@@ -16,5 +16,5 @@
 - Database down: checked against a stopped Postgres (PGlite) and an unreadable file store. Pages load, the API returns 503, the booking form shows the fallback and the admin explains.
 - Photo CDN down: checked in Chrome with `images.unsplash.com` blocked.
 - Email failures: unit tests for a Resend error and a timeout (`src/lib/email/send.test.ts`).
-- Claude overloaded, refusing and slow: checked against `scripts/fake-claude.mjs` in a production build, plus unit tests for each API error (`src/app/api/host/route.test.ts`).
-- Not yet tested against hosted Neon, Supabase, a real Resend key or the live Claude API.
+- Gemini out of quota, overloaded and blocking a message: checked against `scripts/fake-gemini.mjs` in a production build, plus unit tests for each API error (`src/app/api/host/route.test.ts`).
+- Not yet tested against hosted Neon, Supabase, a real Resend key or the live Gemini API.

@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { slotsFor } from "@/lib/bookings/dates";
 import type { SlotAvailability, SlotState } from "@/lib/bookings/service";
 
-import { emptyDraft } from "./shared";
-import { runTool, type ToolState } from "./tools";
+import { emptyHostDraft, type HostDraft } from "./shared";
+import { hostTools, runTool, type ToolState } from "./tools";
 
 vi.mock("@/lib/bookings/service", () => ({ getAvailability: vi.fn() }));
 const { getAvailability } = await import("@/lib/bookings/service");
@@ -20,15 +20,20 @@ function slots(date: string, states: Record<string, SlotState> = {}): SlotAvaila
   return slotsFor(date).map((s) => ({ ...s, state: states[s.time] ?? "open" }));
 }
 
-function state(draft: Partial<typeof emptyDraft> = {}): ToolState {
-  return { draft: { ...emptyDraft, ...draft }, offer: null, now };
+function state(draft: Partial<HostDraft> = {}): ToolState {
+  return { draft: { ...emptyHostDraft, ...draft }, offer: null, now };
 }
-
-const parse = (content: string) => JSON.parse(content);
 
 beforeEach(() => {
   availability.mockReset();
   availability.mockImplementation(async (date) => slots(date));
+});
+
+describe("tool definitions", () => {
+  it("never ask the model for personal details", () => {
+    const inputs = hostTools.flatMap((t) => Object.keys((t.parametersJsonSchema as { properties: object }).properties));
+    expect(inputs.sort()).toEqual(["around", "date", "date", "guests", "guests", "notes", "occasion", "time"]);
+  });
 });
 
 describe("check_availability", () => {
@@ -36,9 +41,8 @@ describe("check_availability", () => {
     availability.mockResolvedValueOnce(slots(MONDAY, { "20:00": "few", "20:30": "full", "12:00": "past" }));
     const out = await runTool("check_availability", { date: MONDAY, guests: 4 }, state());
     expect(out.isError).toBe(false);
-    const data = parse(out.content);
-    expect(data.day).toBe("Monday, 30 November 2026");
-    const byTime = Object.fromEntries(data.times.map((t: { time: string; status: string }) => [t.time, t.status]));
+    expect(out.result.day).toBe("Monday, 30 November 2026");
+    const byTime = Object.fromEntries((out.result.times as { time: string; status: string }[]).map((t) => [t.time, t.status]));
     expect(byTime["19:00"]).toBe("open");
     expect(byTime["20:00"]).toBe("few_left");
     expect(byTime["20:30"]).toBe("full");
@@ -46,72 +50,66 @@ describe("check_availability", () => {
     expect(availability).toHaveBeenCalledWith(MONDAY, 4);
   });
 
+  it("shows the nearest free times as buttons when given a time", async () => {
+    availability.mockResolvedValueOnce(slots(MONDAY, { "20:00": "full", "19:30": "few" }));
+    const s = state();
+    const out = await runTool("check_availability", { date: MONDAY, guests: 4, around: "20:00" }, s);
+    // 8 pm is full, so the four closest free times around it, in order.
+    expect(s.offer).toEqual({
+      date: MONDAY,
+      times: [
+        { time: "19:00", fewLeft: false },
+        { time: "19:30", fewLeft: true },
+        { time: "20:30", fewLeft: false },
+        { time: "21:00", fewLeft: false },
+      ],
+    });
+    expect(out.result.shown_as_buttons).toEqual(["7 pm", "7:30 pm", "8:30 pm", "9 pm"]);
+  });
+
+  it("shows no buttons without a time, or when nothing is free", async () => {
+    const s = state();
+    await runTool("check_availability", { date: MONDAY, guests: 2 }, s);
+    expect(s.offer).toBeNull();
+    availability.mockResolvedValueOnce(slots(MONDAY).map((x) => ({ ...x, state: "full" as const })));
+    await runTool("check_availability", { date: MONDAY, guests: 2, around: "20:00" }, s);
+    expect(s.offer).toBeNull();
+  });
+
   it("explains dates it can't book", async () => {
-    expect((await runTool("check_availability", { date: "2026-11-01", guests: 2 }, state())).content).toMatch(/already passed/);
-    expect((await runTool("check_availability", { date: "30/11/2026", guests: 2 }, state())).content).toMatch(/doesn't look right/);
-    expect((await runTool("check_availability", { date: "2027-06-01", guests: 2 }, state())).content).toMatch(/60 days ahead/);
+    expect((await runTool("check_availability", { date: "2026-11-01", guests: 2 }, state())).result.error).toMatch(/already passed/);
+    expect((await runTool("check_availability", { date: "30/11/2026", guests: 2 }, state())).result.error).toMatch(/doesn't look right/);
+    expect((await runTool("check_availability", { date: "2027-06-01", guests: 2 }, state())).result.error).toMatch(/60 days ahead/);
     expect(availability).not.toHaveBeenCalled();
   });
 
   it("sends big groups to the phone", async () => {
     const out = await runTool("check_availability", { date: MONDAY, guests: 11 }, state());
     expect(out.isError).toBe(true);
-    expect(out.content).toMatch(/call/);
-  });
-});
-
-describe("offer_times", () => {
-  it("shows only times that can be booked, at most four, in order", async () => {
-    availability.mockResolvedValueOnce(slots(MONDAY, { "20:00": "few", "21:00": "full" }));
-    const s = state({ guests: "4" });
-    const out = await runTool(
-      "offer_times",
-      { date: MONDAY, times: ["21:30", "19:00", "8:00", "20:00", "21:00", "19:30", "20:30", "03:00"] },
-      s,
-    );
-    expect(out.isError).toBe(false);
-    expect(s.offer).toEqual({
-      date: MONDAY,
-      times: [
-        { time: "19:00", fewLeft: false },
-        { time: "19:30", fewLeft: false },
-        { time: "20:00", fewLeft: true },
-        { time: "20:30", fewLeft: false },
-      ],
-    });
-    expect(availability).toHaveBeenCalledWith(MONDAY, 4);
-  });
-
-  it("shows nothing when none of the times are free", async () => {
-    availability.mockResolvedValueOnce(slots(MONDAY, { "20:00": "full" }));
-    const s = state();
-    const out = await runTool("offer_times", { date: MONDAY, times: ["20:00", "02:00"] }, s);
-    expect(out.isError).toBe(true);
-    expect(s.offer).toBeNull();
+    expect(out.result.error).toMatch(/call/);
   });
 });
 
 describe("update_booking", () => {
-  it("saves details in the form's format and says what's missing", async () => {
+  it("saves details and says what's missing", async () => {
     const s = state();
-    const out = await runTool(
-      "update_booking",
-      { date: MONDAY, guests: 4, name: "  Kiran   Desai ", phone: "098765 43210", email: "Kiran.D@Example.com" },
-      s,
-    );
-    expect(s.draft).toMatchObject({ date: MONDAY, guests: "4", name: "Kiran Desai", phone: "+919876543210", email: "kiran.d@example.com" });
-    const data = parse(out.content);
-    expect(data.missing).toEqual(["time"]);
-    expect(data.ready_to_send).toBe(false);
-    expect(data.card.phone).toBe("+91 98765 43210");
+    const out = await runTool("update_booking", { date: MONDAY, guests: 4, occasion: "Birthday" }, s);
+    expect(s.draft).toEqual({ date: MONDAY, time: "", guests: "4", occasion: "Birthday", notes: "" });
+    expect(out.result.missing).toEqual(["time"]);
+  });
+
+  it("ignores personal details even if the model sends them", async () => {
+    const s = state();
+    await runTool("update_booking", { guests: 2, name: "Kiran", phone: "9876543210", email: "k@example.com" }, s);
+    expect(s.draft).toEqual({ ...emptyHostDraft, guests: "2" });
   });
 
   it("rejects a bad detail and keeps the one before", async () => {
-    const s = state({ email: "kiran@example.com" });
-    const out = await runTool("update_booking", { email: "kiran@", name: "Kiran" }, s);
-    expect(s.draft.email).toBe("kiran@example.com");
-    expect(s.draft.name).toBe("Kiran");
-    expect(parse(out.content).rejected.email).toMatch(/doesn't look right/);
+    const s = state({ guests: "4" });
+    const out = await runTool("update_booking", { guests: 40, occasion: "Birthday" }, s);
+    expect(s.draft.guests).toBe("4");
+    expect(s.draft.occasion).toBe("Birthday");
+    expect((out.result.rejected as Record<string, string>).guests).toMatch(/call us/);
   });
 
   it("clears a time that no longer fits a new date", async () => {
@@ -120,7 +118,7 @@ describe("update_booking", () => {
     const out = await runTool("update_booking", { date: MONDAY }, s);
     expect(s.draft.date).toBe(MONDAY);
     expect(s.draft.time).toBe("");
-    expect(parse(out.content).rejected.time).toBeTruthy();
+    expect((out.result.rejected as Record<string, string>).time).toBeTruthy();
   });
 
   it("won't put a full time on the card", async () => {
@@ -128,13 +126,15 @@ describe("update_booking", () => {
     const s = state({ date: MONDAY, guests: "6", time: "19:30" });
     const out = await runTool("update_booking", { time: "20:00" }, s);
     expect(s.draft.time).toBe("19:30");
-    expect(parse(out.content).rejected.time).toMatch(/full for 6 guests/);
+    expect((out.result.rejected as Record<string, string>).time).toMatch(/full for 6 guests/);
   });
 
-  it("is ready once every required detail is in", async () => {
-    const s = state({ date: MONDAY, time: "20:00", guests: "4", name: "Kiran Desai", phone: "+919876543210" });
-    const out = await runTool("update_booking", { email: "kiran@example.com", occasion: "Birthday" }, s);
-    expect(parse(out.content)).toMatchObject({ missing: [], ready_to_send: true });
+  it("tells the host to send the guest to the card once date, time and guests are in", async () => {
+    const s = state({ date: MONDAY, guests: "4" });
+    const out = await runTool("update_booking", { time: "20:00" }, s);
+    expect(s.draft.time).toBe("20:00");
+    expect(out.result.missing).toEqual([]);
+    expect(out.result.next_step).toMatch(/name, mobile and email on the booking card/);
   });
 
   it("clears an optional detail with an empty string", async () => {
@@ -152,7 +152,7 @@ describe("update_booking", () => {
 describe("runTool", () => {
   it("answers unknown tools with an error", async () => {
     const out = await runTool("delete_everything", {}, state());
-    expect(out).toEqual({ content: "There is no tool called delete_everything.", isError: true });
+    expect(out).toEqual({ result: { error: "There is no tool called delete_everything." }, isError: true });
   });
 
   it("turns a storage failure into a message for the host", async () => {
@@ -160,6 +160,6 @@ describe("runTool", () => {
     availability.mockRejectedValueOnce(new Error("db down"));
     const out = await runTool("check_availability", { date: MONDAY, guests: 2 }, state());
     expect(out.isError).toBe(true);
-    expect(out.content).toMatch(/isn't responding/);
+    expect(out.result.error).toMatch(/isn't responding/);
   });
 });

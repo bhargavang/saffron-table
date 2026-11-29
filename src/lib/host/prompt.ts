@@ -6,8 +6,8 @@ import { formatRange, formatTime, site } from "@/lib/site";
 
 /**
  * What the host knows. Built once from site.ts and menu.ts, and kept free of
- * anything that changes between requests (like today's date), so the Claude
- * API can cache it: see `todayNote` for the part that does change.
+ * anything that changes between requests (like today's date), so Gemini can
+ * reuse it: see `todayNote` for the part that does change.
  */
 function buildSystemPrompt(): string {
   const b = site.booking;
@@ -37,12 +37,12 @@ function buildSystemPrompt(): string {
 You help guests book a table, and answer questions about the menu, opening hours, location and how booking works.
 
 How booking works
-- A booking needs a date, a time, the number of guests, and the guest's name, mobile number and email. An occasion (${b.occasions.join(", ")}) and a short note for the kitchen are optional.
-- Before you say a time is free, check it with check_availability. Never guess.
-- When you suggest times, also call offer_times so the guest can tap one. Offer at most 4, close to what they asked for.
+- In the chat you help with the date, the time and the number of guests. An occasion (${b.occasions.join(", ")}) and a short note for the kitchen are optional.
+- The guest types their name, mobile number and email into the booking card on the page themselves. Never ask for them in the chat. If a message shows "[email hidden]" or "[phone number hidden]", the guest typed personal details in the chat: ask them to put those in the booking card instead.
+- Before you say a time is free, check it with check_availability. Never guess. When the guest mentions a time, pass it as "around" so the nearest free times appear as buttons they can tap.
 - Save each detail with update_booking as soon as the guest gives it, even before you have everything. If update_booking rejects a detail, tell the guest why in plain words and ask again.
-- Allergies, dietary needs and seating wishes go in the note, written short and neutral, like "One guest prefers mild food."
-- When nothing required is missing, ask the guest to check the details on their booking card and press "Send request". You can't send it for them.
+- Allergies, dietary needs and seating wishes go in the note, written short and neutral and without names, like "One guest prefers mild food."
+- Once the date, time and number of guests are saved, ask the guest to add their name, mobile and email on the booking card and press "Send request". You can't send it for them.
 - A request is not a confirmed booking. The restaurant confirms by email, usually within the hour. Never say a table is booked or confirmed.
 - Guests can book from today up to ${b.daysAhead} days ahead. Same-day bookings need ${b.minNoticeMinutes} minutes' notice. Times are every ${b.slotMinutes} minutes, and the last table is seated ${b.lastSeatingMinutes} minutes before closing.
 - For more than ${b.maxGuestsOnline} guests, or to change or cancel a booking, ask them to call ${site.phone.display}. You can't see or change existing bookings.

@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError, GoogleGenAI } from "@google/genai";
 import type { NextRequest } from "next/server";
 
 import { withinLimit } from "@/lib/bookings/service";
@@ -8,12 +8,16 @@ import { parseHostRequest, runHostTurn } from "@/lib/host/turn";
 import { clientKey } from "@/lib/request";
 import { site } from "@/lib/site";
 
-/** Each Claude call gets 20 s and one retry; the whole reply has 45 s. */
+/** Each Gemini call gets 20 s and one retry on a server error; the whole reply has 45 s. */
 export const maxDuration = 60;
 
-let client: Anthropic | null = null;
-function claude(): Anthropic {
-  client ??= new Anthropic({ timeout: 20_000, maxRetries: 1 });
+let client: GoogleGenAI | null = null;
+function gemini(): GoogleGenAI {
+  client ??= new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
+    // No retry on 429: that means the free quota is used up, and waiting won't help this guest.
+    httpOptions: { timeout: 20_000, retryOptions: { attempts: 2, httpStatusCodes: [500, 502, 503, 504] } },
+  });
   return client;
 }
 
@@ -26,7 +30,7 @@ const MAX_BODY_BYTES = 40_000;
 export async function POST(request: NextRequest) {
   if (!hostEnabled()) return error("off", "The chat host is switched off. Please use the booking form.", 503);
 
-  // Only this site's own pages may call it, so other websites can't spend its Claude quota.
+  // Only this site's own pages may call it, so other websites can't use up its Gemini quota.
   const fetchSite = request.headers.get("sec-fetch-site");
   const origin = request.headers.get("origin");
   if ((fetchSite && fetchSite !== "same-origin") || (origin && !sameHost(origin, request.headers.get("host")))) {
@@ -56,7 +60,7 @@ export async function POST(request: NextRequest) {
     if (!(await withinLimit(`host:${key}`, hostLimits.perVisitor, hostLimits.perVisitorWindowSeconds))) {
       return error("rate_limited", "That's a lot of messages in a short time. Please wait a few minutes, or use the booking form.", 429);
     }
-    // A ceiling for the whole site, so a flood of chats can't run up the Claude bill.
+    // A ceiling for the whole site, so one visitor can't use up the free Gemini quota for everyone.
     if (!(await withinLimit("host:all", hostLimits.perDay, 24 * 60 * 60))) {
       return error("busy", "The chat host has had a very busy day. Please use the booking form for now.", 503);
     }
@@ -66,18 +70,19 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const turn = await runHostTurn(claude(), parsed, { signal: AbortSignal.timeout(45_000) });
+    const turn = await runHostTurn(gemini(), parsed, { signal: AbortSignal.timeout(45_000) });
     return Response.json({ ok: true, ...turn } satisfies HostResponse, { headers: { "Cache-Control": "no-store" } });
   } catch (cause) {
     // Log the kind of failure only: the chat itself holds guests' details.
-    const status = cause instanceof Anthropic.APIError ? cause.status : undefined;
-    console.error("[host] Claude call failed", cause instanceof Error ? cause.name : "unknown", status ?? "");
+    const status = cause instanceof ApiError ? cause.status : undefined;
+    console.error("[host] Gemini call failed", cause instanceof Error ? cause.name : "unknown", status ?? "");
+    if (status === 429) {
+      return error("busy", "The host has answered a lot of messages today and is taking a break. Please use the booking form.", 503);
+    }
     if (
-      cause instanceof Anthropic.RateLimitError ||
-      cause instanceof Anthropic.InternalServerError ||
-      cause instanceof Anthropic.APIConnectionError ||
-      cause instanceof Anthropic.APIUserAbortError ||
-      (cause instanceof Error && (cause.name === "TimeoutError" || cause.name === "AbortError"))
+      (status !== undefined && status >= 500) ||
+      // Timeouts, aborts and network failures (fetch throws a TypeError).
+      (status === undefined && cause instanceof Error && ["TimeoutError", "AbortError", "TypeError"].includes(cause.name))
     ) {
       return error("busy", "The host is busy right now. Please try again in a moment, or use the booking form.", 503);
     }

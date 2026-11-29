@@ -12,7 +12,7 @@ type Mode = "chat" | "form";
 /**
  * The booking page's heading and the two ways to book: chatting with the AI
  * host or filling in the form. Both stay mounted, so switching back and forth
- * keeps the chat. Without a Claude key (`hostOn` false) only the form shows.
+ * keeps the chat. Without a Gemini key (`hostOn` false) only the form shows.
  */
 export function BookingPanel({ hostOn, demoMode, aside }: { hostOn: boolean; demoMode: boolean; aside: React.ReactNode }) {
   const [mode, setMode] = useState<Mode>(hostOn ? "chat" : "form");

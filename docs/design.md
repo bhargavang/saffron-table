@@ -30,7 +30,7 @@ Screenshots are in `docs/screenshots/`.
 - **Home:** hero with the thali photo, three highlights, signature dishes, kitchen story, gallery strip, map and hours, booking banner.
 - **Menu:** sticky category bar, veg-only switch, dishes with prices and marks.
 - **Gallery:** masonry grid and a full-screen viewer.
-- **Book a table:** two tabs in the header, "Chat with our host" and "Use the form". The chat has the host's flower avatar, dark guest bubbles, tappable time buttons and a booking card on the right that ticks off each detail and holds the Send button; on phones the card shrinks to a bar pinned under the header. The form: date buttons for the next six days plus a date picker, guest stepper, time slots grouped by lunch and dinner, details form, confirmation card (shared by both).
+- **Book a table:** two tabs in the header, "Chat with our host" and "Use the form". The chat has the host's flower avatar, dark guest bubbles, tappable time buttons and a booking card on the right that ticks off the date, time and guests, has boxes for the guest's own name, mobile and email (never sent to the AI), and holds the Send button; on phones the card shrinks to a bar pinned under the header with an "Add details" button. The form: date buttons for the next six days plus a date picker, guest stepper, time slots grouped by lunch and dinner, details form, confirmation card (shared by both).
 - **Admin:** stats for today, requests waiting and the next seven days; tabs; search; bookings grouped by day with Accept and Decline.
 
 ## Rules kept throughout

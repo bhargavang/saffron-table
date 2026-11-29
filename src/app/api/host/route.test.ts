@@ -1,8 +1,8 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError } from "@google/genai";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { emptyDraft } from "@/lib/host/shared";
+import { emptyHostDraft } from "@/lib/host/shared";
 
 vi.mock("@/lib/request", () => ({ clientKey: vi.fn(async () => "visitor") }));
 vi.mock("@/lib/bookings/service", () => ({ withinLimit: vi.fn(async () => true), getAvailability: vi.fn() }));
@@ -26,14 +26,14 @@ function post(body: unknown, headers: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
-  process.env.ANTHROPIC_API_KEY = "test-key";
+  process.env.GEMINI_API_KEY = "test-key";
   vi.mocked(withinLimit).mockResolvedValue(true);
-  vi.mocked(runHostTurn).mockResolvedValue({ reply: "Hi!", draft: emptyDraft, offer: null });
+  vi.mocked(runHostTurn).mockResolvedValue({ reply: "Hi!", draft: emptyHostDraft, offer: null });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
-  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.GEMINI_API_KEY;
   vi.clearAllMocks();
 });
 
@@ -42,11 +42,11 @@ describe("POST /api/host", () => {
     const res = await POST(post(goodBody));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual({ ok: true, reply: "Hi!", draft: emptyDraft, offer: null });
+    expect(await res.json()).toEqual({ ok: true, reply: "Hi!", draft: emptyHostDraft, offer: null });
   });
 
-  it("is off without a Claude key", async () => {
-    delete process.env.ANTHROPIC_API_KEY;
+  it("is off without a Gemini key", async () => {
+    delete process.env.GEMINI_API_KEY;
     const res = await POST(post(goodBody));
     expect(res.status).toBe(503);
     expect((await res.json()).error).toBe("off");
@@ -107,17 +107,19 @@ describe("POST /api/host", () => {
   });
 
   it.each([
-    ["overloaded", new Anthropic.RateLimitError(429, {}, "slow down", new Headers()), "busy"],
-    ["down", new Anthropic.InternalServerError(529, {}, "overloaded", new Headers()), "busy"],
-    ["timed out", new Anthropic.APIConnectionTimeoutError(), "busy"],
-    ["rejecting the key", new Anthropic.AuthenticationError(401, {}, "bad key", new Headers()), "unavailable"],
-  ])("explains it when Claude is %s", async (_, failure, code) => {
+    ["out of free quota", new ApiError({ message: "quota exceeded for free tier", status: 429 }), "busy"],
+    ["down", new ApiError({ message: "overloaded backend", status: 503 }), "busy"],
+    ["timed out", Object.assign(new Error("timed out"), { name: "TimeoutError" }), "busy"],
+    ["unreachable", new TypeError("fetch failed"), "busy"],
+    ["rejecting the key", new ApiError({ message: "bad key", status: 403 }), "unavailable"],
+    ["missing the model", new ApiError({ message: "model not found", status: 404 }), "unavailable"],
+  ])("explains it when Gemini is %s", async (_, failure, code) => {
     vi.mocked(runHostTurn).mockRejectedValueOnce(failure);
     const res = await POST(post(goodBody));
     expect(res.status).toBe(503);
     const body = await res.json();
     expect(body.error).toBe(code);
     // Nothing from the API's own error text reaches the guest.
-    expect(JSON.stringify(body)).not.toMatch(/bad key|slow down|overloaded/);
+    expect(JSON.stringify(body)).not.toMatch(/bad key|quota exceeded|overloaded backend|not found|fetch failed/);
   });
 });
